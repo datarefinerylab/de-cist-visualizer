@@ -1,6 +1,6 @@
 # DE-CIST Visualizer
 
-A Quasar project.
+A [Quasar](https://quasar.dev/) project.
 
 ## Quick Start
 

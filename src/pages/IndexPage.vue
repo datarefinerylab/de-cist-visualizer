@@ -9,33 +9,11 @@
       pointer-events: none;
     "
     xmlns="http://www.w3.org/2000/svg"
-  >
-    <defs>
-      <pattern
-        v-for="value in RETROFIT_VALUES"
-        :id="`${value}-hatch`"
-        width="3"
-        height="3"
-        patternUnits="userSpaceOnUse"
-        patternTransform="rotate(45)"
-      >
-        <rect width="3" height="3" :fill="retrofitStyle[value].color" />
-        <line x1="0" y1="0" x2="0" y2="12" stroke="yellow" stroke-width="2" />
-      </pattern>
-      <pattern
-        id="global-hatch"
-        width="3"
-        height="3"
-        patternUnits="userSpaceOnUse"
-        patternTransform="rotate(45)"
-      >
-        <rect width="3" height="3" fill="#00000000" />
-        <line x1="0" y1="0" x2="0" y2="12" stroke="yellow" stroke-width="2" />
-      </pattern>
-    </defs>
-  </svg>
+  ></svg>
   <div class="fit row">
+    <!-- The side-panel div -->
     <div class="col-auto" style="overflow-y: scroll; height: 100%; width: 28%">
+      <!-- Expansion panel for the retrofit computations. -->
       <q-expansion-item
         v-model="showComputedFeatures"
         icon="science"
@@ -45,6 +23,7 @@
         <q-form @submit="predict" @reset="">
           <div class="q-px-sm q-ma-sm">
             <q-space />
+            <!-- NOTE: All headings in the panel use this combination of classes. -->
             <div class="text-subtitle1 q-pt-xs text-weight-medium"
               >Selection</div
             >
@@ -122,12 +101,6 @@
                 height="128"
                 :ratio="16 / 10"
               >
-                <!-- <q-skeleton
-                  style="margin: auto"
-                  size="256px"
-                  square
-                  animation="fade"
-              /> -->
               </q-img>
             </div>
 
@@ -135,7 +108,12 @@
             <div class="text-subtitle1 q-pt-md text-weight-medium"
               >Choose Passive Retrofit Package</div
             >
-            <q-option-group dense :options="retrofits" v-model="retrofit">
+            <q-option-group
+              dense
+              :options="retrofits"
+              v-model="passiveRetrofit"
+            >
+              <!-- TODO: Make this analogous to the active retrofits, instead of hardcoding first item as default. -->
               <template #label-0="opt">
                 <div class="row items-center">
                   <span>{{ opt.label }} (Default)</span>
@@ -155,27 +133,6 @@
               </template>
             </q-option-group>
 
-            <!-- <q-select
-            clearable
-            v-model="retrofit"
-            :options="retrofits"
-            label="Choose Passive Retrofit Package"
-          >
-            <template #option="scope">
-              <q-item v-bind="scope.itemProps">
-                <q-item-section>
-                  <q-item-label :title="scope.opt.value">{{
-                    scope.opt.label
-                  }}</q-item-label>
-                  <q-item-label caption>{{
-                    JSON.stringify(scope.opt.value)
-                      .substring(1)
-                      .replace("}", "")
-                  }}</q-item-label>
-                </q-item-section>
-              </q-item>
-            </template>
-          </q-select> -->
             <div class="text-subtitle1 q-pt-md text-weight-medium"
               >Choose Heating Retrofit</div
             >
@@ -225,13 +182,7 @@
                 </div>
               </template></q-option-group
             >
-            <!-- <q-radio
-            v-for="retro in activeRetrofits.filter(
-              r => r.value.type == 'cooling'
-            )"
-            v-model="retro.value.enabled"
-            >{{ retro.label }}</q-radio
-          > -->
+
             <div class="q-gutter-md q-py-md">
               <q-btn
                 class="q-mt-md"
@@ -251,6 +202,7 @@
           </div>
         </q-form>
       </q-expansion-item>
+      <!-- Expansion panel for the social features. -->
       <q-expansion-item
         v-model="showSocialFeatures"
         icon="map"
@@ -312,6 +264,7 @@
             >Overall Distribution</div
           >
 
+          <!-- "Histogram"-ish chart for showing the social feature distribution. -->
           <Responsive v-if="socialFeature" class="w-full">
             <template #main="{ width }">
               <Chart
@@ -320,7 +273,7 @@
                 :axis="{
                   primary: {
                     type: 'linear',
-                    domain: [dataLow, dataHigh],
+                    domain: [dataLowHist, dataHighHist],
                     trigger: selectedSquareFeatureValue // NOTE: Workaround for making the VerticalMarker reactive.
                   },
                   secondary: {
@@ -338,11 +291,11 @@
                   />
                   <!-- TODO: Cap the square indicator by datalow/datahigh -->
                   <Marker
-                    v-if="selectedSquareFeatureValue >= dataLow"
+                    v-if="selectedSquareFeatureValue >= dataLowHist"
                     :value="
                       Math.min(
-                        Math.max(selectedSquareFeatureValue, dataLow),
-                        dataHigh
+                        Math.max(selectedSquareFeatureValue, dataLowHist),
+                        dataHighHist
                       )
                     "
                     label="Square"
@@ -376,14 +329,17 @@
         </div>
       </q-expansion-item>
     </div>
+
+    <!-- The map div -->
     <div class="col-auto" style="width: 72%">
       <mgl-map
         :map-style="style"
         :center="[4.462456, 51.926517]"
-        :zoom="zoom"
+        :zoom="defaultZoom"
         :attribution-control="false"
         @map:zoom="fadeSquare"
       >
+        <!-- NOTE: The charts, credits, legend and tool buttons are implemented as custom controls, meaning they are pinned at one of the four corners of the screen. -->
         <mgl-custom-control
           v-if="showComputedFeatures"
           class="maplibregl-ctrl maplibregl-ctrl-group translucent"
@@ -391,33 +347,6 @@
         >
           <div style="display: flex">
             <q-card style="width: 224px; height: 104px">
-              <!--
-    <q-card-section horizontal>
-      <q-card-section class="q-pt-xs">
-        <div class="text-overline">Overline</div>
-        <div class="text-h5 q-mt-sm q-mb-xs">Title</div>
-        <div class="text-caption text-grey">
-          Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do
-          eiusmod tempor incididunt ut labore et dolore magna aliqua.
-        </div>
-      </q-card-section>
-
-      <q-card-section class="col-5 flex flex-center">
-        <q-img
-          class="rounded-borders"
-          src="https://cdn.quasar.dev/img/parallax2.jpg"
-        />
-      </q-card-section>
-    </q-card-section>
-
-    <q-separator />
-
-    <q-card-actions>
-      <q-btn flat round icon="event" />
-      <q-btn flat> 7:30PM </q-btn>
-      <q-btn flat color="primary"> Reserve </q-btn>
-    </q-card-actions> -->
-
               <q-card-section horizontal class="">
                 <q-card-section class="q-pr-none">
                   <q-icon name="paid" color="green" size="5em"></q-icon>
@@ -442,9 +371,6 @@
                 </q-card-section>
               </q-card-section>
             </q-card>
-            <!-- ..
-            <q-space></q-space>
-            <q-card style="width: 192px; height: 96px"></q-card> -->
           </div>
         </mgl-custom-control>
 
@@ -452,6 +378,7 @@
           class="maplibregl-ctrl maplibregl-ctrl-group translucent"
           :position="Position.BOTTOM_LEFT"
         >
+          <!-- Retrofit effect chart. -->
           <div style="display: flex">
             <div style="padding: 4px">
               <div
@@ -460,7 +387,7 @@
                 >Retrofit effect for selection</div
               >
               <Responsive>
-                <template #main="{ height }">
+                <template #main>
                   <Chart
                     :key="beforeRetrofitData.selected.heat"
                     :size="{
@@ -476,7 +403,6 @@
                         name: afterRetrofitData.name,
                         ...afterRetrofitData.selected
                       }
-                      // transformRetrofitResultForChart(afterRetrofitData)
                     ]"
                     :margin="{
                       left: 0,
@@ -504,6 +430,7 @@
                       />
                     </template>
 
+                    <!-- Graph tooltips -->
                     <!-- <template #widgets>
                       <Tooltip
                         color="black"
@@ -529,6 +456,8 @@
                 </template>
               </Responsive>
             </div>
+            <!-- Legend -->
+
             <div style="display: flex; flex-direction: column" class="q-mr-md">
               <q-space></q-space>
               <span
@@ -550,23 +479,13 @@
                     : ""
                 }}
               </span>
-              <!-- <q-separator />
-              <q-separator />
 
-              <span style="display: flex" class="vertical-middle q-pa-xs"
-                ><svg width="16px" height="16px" class="q-mx-xs">
-                  <rect
-                    width="16px"
-                    height="16px"
-                    fill="url(#global-hatch)"
-                  ></rect>
-                </svg>
-                From Selected Buildings
-              </span> -->
               <span style="display: flex" class="vertical-middle q-pa-xs"
                 ><svg width="16px" height="16px" class="q-mx-xs"></svg>
               </span>
             </div>
+            <!-- Retrofit effect chart for overheating/underheating. -->
+
             <div style="padding: 4px; display: flex; flex-direction: column">
               <q-space></q-space>
               <div
@@ -591,7 +510,6 @@
                         name: afterRetrofitData.name,
                         ...afterRetrofitData.selected
                       }
-                      // transformRetrofitResultForChart(afterRetrofitData)
                     ]"
                     :margin="{
                       left: 0,
@@ -623,32 +541,11 @@
                         :labelStyle="{ fill: retrofitStyle[rk].color }"
                       />
                     </template>
-
-                    <!-- <template #widgets>
-                      <Tooltip
-                        color="black"
-                        :hide-line="true"
-                        :format="'_>10.2f'"
-                        :config="{
-                          name: { color: 'black', label: '' },
-                          heat: { color: '#5b5a5a', label: 'Heating Demand' },
-                          cool: { color: '#5b5a5a', label: 'Cooling Demand' },
-                          elec: {
-                            color: '#5b5a5a',
-                            label: 'Electricity Usage (kWh/year)'
-                          },
-                          gas: {
-                            color: '#5b5a5a',
-                            label: 'Gas usage (m³/year)'
-                          },
-                          co2: { color: '#5b5a5a', label: 'CO² Emission' }
-                        }"
-                      />
-                    </template> -->
                   </Chart>
                 </template>
               </Responsive>
             </div>
+            <!-- Legend -->
             <div style="display: flex; flex-direction: column" class="q-mr-md">
               <q-space></q-space>
               <span
@@ -677,6 +574,7 @@
           </div>
         </mgl-custom-control>
 
+        <!-- The little gradient legend in the bottom right that shows either social features if selected, or otherwise building heating demand. -->
         <mgl-custom-control
           class="maplibregl-ctrl maplibregl-ctrl-group translucent"
           :position="Position.BOTTOM_RIGHT"
@@ -718,6 +616,7 @@
           <div style="margin: 8px">
             <div style="text-align: right; width: 150px">{{ socialLabel }}</div>
 
+            <!-- TODO: Apparently this table is wrongly formatted with respect to the tags. -->
             <table align="right">
               <tr
                 ><td align="right">{{
@@ -747,6 +646,7 @@
           </div>
         </mgl-custom-control>
 
+        <!-- These are the extra tool buttons for box-select and normal select, mostly intended to make the UI work with touch. -->
         <mgl-custom-control :position="Position.TOP_RIGHT">
           <button
             title="Pan and interact"
@@ -757,10 +657,6 @@
             @click="currentTool = 'general'"
           >
             <q-icon name="pan_tool_alt" size="sm" />
-            <!-- <q-icon ></q-icon>   -->
-            <!-- <svg>
-              <path :d="mdiCursorDefault" fill="currentColor" />
-            </svg> -->
           </button>
         </mgl-custom-control>
 
@@ -774,19 +670,10 @@
             @click="currentTool = 'select'"
           >
             <q-icon name="highlight_alt" size="sm" />
-
-            <!-- <svg>
-              <path :d="mdiSelect" fill="currentColor" />
-            </svg> -->
           </button>
         </mgl-custom-control>
 
-        <!-- <mgl-marker
-          :coordinates="[4.125239818838533, 51.9785307340928]"
-        ></mgl-marker>
-        <mgl-marker
-          :coordinates="[4.457889979857661, 51.871067129276618]"
-        ></mgl-marker> -->
+        <!-- Tooltip that is used for building retrofit values -->
         <mgl-popup
           v-if="popupShow"
           :close-button="false"
@@ -795,6 +682,8 @@
           :close-on-move="false"
           :text="popupText"
         />
+
+        <!-- These are the map layers/sources -->
         <mgl-geo-json-source source-id="buildings" :data="buildings">
           <mgl-fill-extrusion-layer
             layer-id="buildings"
@@ -813,13 +702,13 @@
         >
           <mgl-fill-layer
             layer-id="geojson"
-            :paint="{ ...defaultPaint, ...fillColor }"
+            :paint="{ ...paintSocial, ...paintSocialFill }"
             @mousemove="hoverSquareEnter"
             @mouseout="hoverSquareLeave"
-            @click="squareZoom"
+            @click="clickSquare"
           />
 
-          <mgl-line-layer layer-id="select" :paint="paintSelection" />
+          <mgl-line-layer layer-id="select" :paint="paintSocialSelection" />
         </mgl-geo-json-source>
 
         <mgl-geo-json-source source-id="boundaries" :data="boundaryUrl">
@@ -844,12 +733,33 @@
           ></mgl-symbol-layer>
         </mgl-geo-json-source>
 
+        <!-- Adds navigation controls to the top right. -->
         <mgl-navigation-control /> </mgl-map
     ></div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted, ref, toRaw, watch } from "vue";
+import { useWindowSize } from "@vueuse/core";
+import { useQuasar } from "quasar";
+import { v4 as uuidv4 } from "uuid";
+
+import {
+  RetrofitStyle,
+  RETROFIT_VALUES,
+  RetrofitValues,
+  ActiveRetrofitName,
+  PassiveRetrofitName,
+  ActiveRetrofit,
+  RetrofitPackage,
+  RETROFIT_VALUES_EXTRA,
+  RetrofitResult
+} from "@/models/retrofit";
+import { BuildingSanityCheck } from "@/models/util";
+import { SocialFeature } from "@/models/social";
+
+// Docs: https://indoorequal.github.io/vue-maplibre-gl/
 import {
   MglMap,
   MglNavigationControl,
@@ -860,79 +770,69 @@ import {
   MglSymbolLayer,
   MglFillExtrusionLayer,
   MglPopup,
-  MglMarker,
   Position,
   useMap
 } from "@indoorequal/vue-maplibre-gl";
 
+// Docs: https://vue3charts.org/
+// NOTE: Docs are good, but incomplete. Github repo has more information and examples in issues/code for those unclear use cases.
 import {
   Responsive,
   Bar,
   Chart,
-  Line,
   Marker,
   Area,
   Grid,
-  Tooltip,
-  HoverBar,
-  Group
+  Tooltip
 } from "vue3-charts";
+import Labels from "@/components/LabelsLayer.vue"; // Custom component for labels above the bars.
 
-import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import {
-  computed,
-  nextTick,
-  onMounted,
-  ref,
-  shallowRef,
-  toRaw,
-  useTemplateRef,
-  watch
-} from "vue";
-import { colors, Color, useQuasar } from "quasar";
+// Docs: https://turfjs.org/
 import { center, featureCollection, isNumber, union } from "@turf/turf";
+
+// Docs: https://pyodide.org/en/stable/usage/index.html
+// NOTE: Currently unused, but if you ever need Python in the frontend, this is the way.
 import { loadPyodide, PyodideAPI } from "pyodide";
-import { setWorkerUrl } from "maplibre-gl";
-import { v4 as uuidv4 } from "uuid";
+
+// Docs: https://numpyts.dev/
 import * as np from "numpy-ts";
 
-import bdata from "../assets/kralingseveer_buildings.json";
-import {
-  mdiCursorDefault,
-  mdiCursorDefaultClick,
-  mdiCursorMove,
-  mdiPan,
-  mdiSelect
-} from "@mdi/js";
-import VerticalMarker from "@/components/VerticalMarker.vue";
-import Labels from "@/components/LabelsLayer.vue";
+//========================================================================
+// SETUP
+//========================================================================
+
+// Necessary for maplibre to work properly under Vue3
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import { setWorkerUrl } from "maplibre-gl";
 setWorkerUrl(workerUrl);
-// async function main() {
-const { lighten } = colors;
-// console.log("Pyodide and GeoPandas are ready!");
-// return pyodide;
-// }
 
-import { useWindowSize } from "@vueuse/core";
-
+// Used to dynamically get the window height in components, which is used for the charts.
 const { height: windowHeight } = useWindowSize();
 
+// Used to access the maplibre map, for querying and setting feature state.
+const mapHolder = useMap();
+
+// Quasar directive, used for accessing loaded plugins, such as notify and dialog.
+const $q = useQuasar();
+
+// The pyodide instance.
+const pyodideInstance = ref<PyodideAPI>();
+
+// Fetches the user's UUID from cookies, if it exists, with 30 day expiration.
+const user_uuid = $q.cookies.useCookie("user", {
+  default: () => "",
+  expires: "30d"
+});
+
+//========================================================================
+// CONFIGURATION
+//========================================================================
+
+// Local URLs for the social/boundary data.
 const rotterdamUrl = "roffa_grid_gwrf_combined_wgs84_fixed.geojson";
 const boundaryUrl = "roffa_boundaries_wgs84_geoman_edit.geojson";
-// style="position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none;"
 
-const RETROFIT_VALUES = ["heat", "cool", "elec", "gas", "co2"] as const;
-type RetrofitValue = (typeof RETROFIT_VALUES)[number];
-
-const RETROFIT_VALUES_EXTRA = ["over", "under"] as const;
-type RetrofitValueExtra = (typeof RETROFIT_VALUES_EXTRA)[number];
-
-type RetrofitValues = Record<RetrofitValue | RetrofitValueExtra, number>;
-type RetrofitStyle = Record<
-  RetrofitValue | RetrofitValueExtra,
-  { label: string; color: string; unit?: string }
->;
-
+// Archetype map, according to retr-pred.
 const archetypeMap: Record<number, string> = {
   1: "Detached House",
   2: "Corner House",
@@ -941,6 +841,7 @@ const archetypeMap: Record<number, string> = {
   5: "Upstairs Apartment"
 };
 
+// Styling and units for the retrofit output values.
 const retrofitStyle: RetrofitStyle = {
   ...(Object.fromEntries(
     RETROFIT_VALUES.map(c => [
@@ -957,48 +858,16 @@ const retrofitStyle: RetrofitStyle = {
   under: { label: "Underheating Hours", color: "#6877ff", unit: "hour" }
 };
 
-// const initRetrofit = () =>
-//   Object.fromEntries(RETROFIT_VALUES.map(c => [c, 0])) as RetrofitValues;
-
-interface RetrofitResult {
-  name: string;
-  selected: RetrofitValues;
-  total: RetrofitValues;
-}
-
-// const beforeRetrofitData = ref<RetrofitResult>({
-//   name: "Before Retrofit",
-//   selected: initRetrofit(),
-//   total: initRetrofit()
-// });
-
+// The style maplibre uses. Use this tool to modify it conveniently: https://maputnik.github.io/
 const style = "minimal.json";
-const zoom = 12;
-const mapHolder = useMap();
-const buildings = ref<{ [key: string]: object }>({});
-const buildingProperties = computed(
-  () =>
-    new Map<number, object>(
-      buildings.value?.features?.map(b => [parseInt(b["id"]), b.properties]) ??
-        []
-    )
-);
+
+// The starting zoom level.
+const defaultZoom = 12;
+
+// Maximum credits that a participant is allowed to spend.
 const creditAllowance = 1000;
-const $q = useQuasar();
-const pyodideInstance = ref<PyodideAPI>();
-const showSocialFeatures = ref<boolean>(false);
-const showComputedFeatures = ref<boolean>(false);
 
-type ActiveRetrofitName =
-  | "retrofit_no_heating"
-  | "retrofit_no_cooling"
-  | "retrofit_dx_airco"
-  | "retrofit_gas_boiler"
-  | "retrofit_heat_pump"
-  | "retrofit_district_heating";
-
-type PassiveRetrofitName = "shallow" | "deep" | "deep_limited_inf";
-
+// Cost map for the retrofits.
 const retrofitCostMap: Record<
   ActiveRetrofitName | PassiveRetrofitName,
   number
@@ -1013,17 +882,8 @@ const retrofitCostMap: Record<
   deep: 40,
   deep_limited_inf: 45
 };
-// intersected.loc[idx, "total_floor_area"] = building.n_total_floor_area
-// intersected.loc[idx, "ground_floor_area"] = building.bag_ground_floor_area
-// intersected.loc[idx, "pp_ht_floor"] = building.pp_ht_floor
-// intersected.loc[idx, "compact_ratio"] = building.pp_compactness_ratio
-// intersected.loc[idx, "adiab_wall_area"] = building.bag_area_walls_adiab
-// intersected.loc[idx, "archetype"] = building.n_archetype
-interface BuildingSanityCheck {
-  violated: (building: any) => boolean;
-  message: string;
-}
 
+// Sanity checks to perform for the buildings.
 const buildingSanityChecks: BuildingSanityCheck[] = [
   {
     violated: (building: any) => building?.total_floor_area > 500,
@@ -1052,136 +912,8 @@ const buildingSanityChecks: BuildingSanityCheck[] = [
   }
 ];
 
-const buildingRetrofitCost = function (building: object): number {
-  let cost = 0;
-  if (building.retrofit.passive.name) {
-    // console.log(
-    //   building.retrofit.passive.name,
-    //   retrofitCostMap?.[building.retrofit.passive.name]
-    // );
-    cost += retrofitCostMap?.[building.retrofit.passive.name] ?? 0;
-  }
-  for (const act of building.retrofit?.active ?? []) {
-    // console.log(building.retrofit.active, retrofitCostMap?.[act.name]);
-    cost += retrofitCostMap?.[act.name] ?? 0;
-  }
-  return cost;
-};
-
-const credits = computed<number>(() => {
-  let acc = 0;
-  for (const building of Object.values(retrofittedBuildings.value)) {
-    acc += buildingRetrofitCost(building);
-  }
-  return creditAllowance - acc;
-});
-
-const retrofitCost = computed<number>(() => {
-  let cost = 0;
-  const modRetro = selectedBuildingIds.value.filter(
-    id => id in retrofittedBuildings.value
-  );
-  const newRetro = selectedBuildingIds.value.filter(
-    id => !(id in retrofittedBuildings.value)
-  );
-
-  const newRetroCost = ((retrofitCostMap?.[coolingRetrofit.value.name] ?? 0) +
-    (retrofitCostMap?.[heatingRetrofit.value.name] ?? 0) +
-    (retrofitCostMap?.[retrofit.value.name] ?? 0)) as number;
-
-  cost += (newRetro.length + modRetro.length) * newRetroCost;
-
-  modRetro.forEach(
-    mr => (cost -= buildingRetrofitCost(retrofittedBuildings.value[mr]))
-  );
-
-  return cost;
-});
-
-const activeCoolingRetrofits = ref<ActiveRetrofit[]>([
-  {
-    label: "None",
-    value: { name: "retrofit_no_cooling", retro_type: "cooling" }
-  },
-  {
-    label: "Air Conditioning",
-    value: {
-      name: "retrofit_dx_airco",
-      retro_type: "cooling",
-      params: { dx_cop: 4 }
-    }
-  }
-]);
-const activeHeatingRetrofits = ref<ActiveRetrofit[]>([
-  {
-    label: "None",
-    value: { name: "retrofit_no_heating", retro_type: "heating" }
-  },
-  {
-    label: "Gas Boiler",
-    value: {
-      name: "retrofit_gas_boiler",
-      retro_type: "heating",
-      params: { boiler_eff: 0.95 }
-    }
-  },
-  {
-    label: "Heat Pump",
-    value: {
-      name: "retrofit_heat_pump",
-      retro_type: "heating",
-      params: { hp_cop: 5 }
-    }
-  }
-  // {
-  //   label: "District Heating",
-  //   value: { name: "retrofit_district_heating", retro_type: "heating" }
-  // }
-]);
-const defaultCoolingRetrofitIndex = activeCoolingRetrofits.value.findIndex(
-  r => r.value.name === "retrofit_no_cooling"
-);
-const defaultHeatingRetrofitIndex = activeHeatingRetrofits.value.findIndex(
-  r => r.value.name === "retrofit_gas_boiler"
-);
-const coolingRetrofit = ref<ActiveRetrofit>(
-  activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value
-);
-const heatingRetrofit = ref<ActiveRetrofit>(
-  activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value
-);
-
-interface ActiveRetrofit {
-  label: string;
-  value: {
-    name: ActiveRetrofitName | null;
-    retro_type: "heating" | "cooling";
-    params?: {
-      [key: string]: number;
-    };
-  };
-}
-
-interface RetrofitPackage {
-  label: string;
-  value: {
-    name: PassiveRetrofitName | null;
-    values: {
-      wall?: number;
-      roof?: number;
-      floor?: number;
-      window?: number;
-      inf_rate?: number;
-    };
-  };
-}
-// For each of the retrofit package they choose, they should be able to see the results with
-// all heating and cooling system types.
-// For heating we have gas boiler
-// ((1)gas_boiler, boiler_eff:0.95, (2)heat_pump, hp_cop: 5 and (3) district heating(district_heating)).
-// For cooling we have air conditioning (dx_airco, dx_cop:4).
-// Then we should also show overheating hours in case that there is no cooling system (no_cooling), and underheating in case there is no heating (no_heating).
-
+// The passive retrofit packages (reactive).
+// TODO: doesn't really need to be reactive... Turn into const at some point.
 const retrofits = ref<RetrofitPackage[]>([
   {
     label: "None",
@@ -1225,87 +957,60 @@ const retrofits = ref<RetrofitPackage[]>([
     }
   }
 ]);
-const retrofit = ref<RetrofitPackage>(retrofits.value[0]?.value);
 
-const user_uuid = $q.cookies.useCookie("user", {
-  default: () => "",
-  expires: "30d"
-});
-
-// TODO: Nicest would be to have a tiny tool interface with some predefined tools
-//       but I don't think Typescript supports case classes..
-const currentTool = ref<"general" | "select">("general");
-watch(currentTool, async newTool => {
-  // console.log("changed!", newTool);
-  switch (newTool) {
-    case "general":
-      mapHolder?.map?.dragPan.enable();
-      mapHolder?.map?.getCanvas().style.setProperty("cursor", "");
-      break;
-    case "select":
-      mapHolder?.map?.dragPan.disable();
-      mapHolder?.map?.getCanvas().style.setProperty("cursor", "crosshair");
-      break;
+// The active cooling and heating retrofit packages (reactive).
+// NOTE: These are reactive due to some strange issue with selecting a default value if they were consts.
+//       Should probably investigate at some point...
+const activeCoolingRetrofits = ref<ActiveRetrofit[]>([
+  {
+    label: "None",
+    value: { name: "retrofit_no_cooling", retro_type: "cooling" }
+  },
+  {
+    label: "Air Conditioning",
+    value: {
+      name: "retrofit_dx_airco",
+      retro_type: "cooling",
+      params: { dx_cop: 4 }
+    }
   }
-  // console.log(currentTool.value);
-});
-
-watch(showSocialFeatures, async newVal => {
-  if (!newVal) {
-    socialFeature.value = undefined;
+]);
+const activeHeatingRetrofits = ref<ActiveRetrofit[]>([
+  {
+    label: "None",
+    value: { name: "retrofit_no_heating", retro_type: "heating" }
+  },
+  {
+    label: "Gas Boiler",
+    value: {
+      name: "retrofit_gas_boiler",
+      retro_type: "heating",
+      params: { boiler_eff: 0.95 }
+    }
+  },
+  {
+    label: "Heat Pump",
+    value: {
+      name: "retrofit_heat_pump",
+      retro_type: "heating",
+      params: { hp_cop: 5 }
+    }
   }
-});
+  // {
+  //   label: "District Heating",
+  //   value: { name: "retrofit_district_heating", retro_type: "heating" }
+  // }
+]);
 
-let hoveredStateId: number | undefined = undefined;
-const selectedStateId = ref<number>();
-let hoveredBuildingStateId: number | undefined = undefined;
-const selectedBuildingIds = ref<number[]>([]);
-const buildingIdToVisualize = ref<number>();
-const boundariesJSON = ref<object>({ data: {} });
-const socialJSON = ref<object>();
-const popupCoordinates = ref<[number, number]>([0, 0]);
-const popupShow = ref(false);
-const popupText = ref("");
-let popupTimeout: number = 0;
+// The default active retrofits. The selected default gets a (Default) label behind it in the UI.
+const defaultCoolingRetrofitIndex = activeCoolingRetrofits.value.findIndex(
+  r => r.value.name === "retrofit_no_cooling"
+);
+const defaultHeatingRetrofitIndex = activeHeatingRetrofits.value.findIndex(
+  r => r.value.name === "retrofit_gas_boiler"
+);
 
-// watch(buildingIdToVisualize, async newVal => {
-//   const res = await fetch(
-//     `api/idf/?user_id=${user_uuid.value}?building_id=${newVal}`,
-//     {
-//       method: "GET"
-//     }
-//   );
-// });
-
-watch(selectedBuildingIds.value, newVal => {
-  if (newVal) {
-    showComputedFeatures.value = true;
-  }
-});
-
-interface SocialFeature {
-  label: string;
-  value: {
-    name: string;
-    lowColor: string;
-    midColor?: string;
-    highColor: string;
-  };
-}
-
-const transformRetrofitResultForChart = function (res: RetrofitResult) {
-  return {
-    name: res.name,
-    ...res.selected,
-    ...Object.fromEntries(
-      Object.entries(res.total).map(([key, value]) => [
-        `t_${key}`,
-        value - res.selected[key as RetrofitValue]
-      ])
-    )
-  };
-};
-
+// All the social features to show.
 const socialFeaturesUsage: SocialFeature[] = [
   {
     label: "Average Gas Usage (m³/year)",
@@ -1419,104 +1124,11 @@ const socialFeaturesDemographic: SocialFeature[] = [
   }
 ] as const;
 
-const socialFeature = ref<SocialFeature["value"]>();
-
-const retrofittedBuildings = ref<{ [key: string]: object }>({});
-
-const socialLabel = computed(
-  () =>
-    [
-      ...socialFeaturesDemographic,
-      ...socialFeaturesFinancial,
-      ...socialFeaturesHousehold,
-      ...socialFeaturesTenure,
-      ...socialFeaturesUsage
-    ].find(s => s.value.name == socialFeature.value?.name)?.label
-);
-
-// NOTE: Might not work for categorical data.
-const fillColor = computed(() => {
-  if (socialFeature.value) {
-    return {
-      "fill-color": [
-        "interpolate",
-        ["linear"],
-        ["get", socialFeature.value?.name], // Numerical GeoJSON property
-        dataLowApprox.value,
-        socialFeature.value?.lowColor,
-        ...(socialFeature.value?.midColor
-          ? [
-              np.percentile(np.array(stats.value), 50),
-              socialFeature.value?.midColor
-            ]
-          : []),
-        dataHighApprox.value,
-        socialFeature.value?.highColor
-      ]
-    };
-  } else {
-    return {};
-  }
-});
-
-const selectedSquareFeatureValue = computed(() => {
-  if (socialFeature.value && selectedStateId.value) {
-    return (
-      mapHolder?.map
-        ?.querySourceFeatures("geojson")
-        .find(f => f.id == selectedStateId.value)?.properties[
-        socialFeature.value?.name
-      ] ?? undefined
-    );
-  } else {
-    return undefined;
-  }
-});
-
-const stats = computed(() => {
-  if (socialFeature.value) {
-    return socialJSON.value.features
-      .map(f => f.properties[socialFeature.value?.name])
-      .filter(v => v != null && v > 0);
-  } else {
-    return [];
-  }
-});
-
-const dataHigh = computed(() => hist.value?.[hist.value?.length - 1]["x"] ?? 0);
-const dataLow = computed(() => hist.value?.[0]["x"] ?? 0);
-
-const dataHighApprox = computed(() =>
-  np.percentile(np.array(stats.value), 99.99)
-);
-const dataLowApprox = computed(() =>
-  np.percentile(np.array(stats.value), 0.01)
-);
-
-const hist = computed(() => {
-  const arr = np.array(stats.value);
-  const un = np.unique(arr);
-  const bins = un.size > 15 ? 10 : un.size - 2;
-  const [counts, binEdges] = np.histogram(np.array(stats.value), bins);
-  // np.random.seed(42);
-  // const data = np.random.normal(0, 1, [1000]);
-
-  // // Automatic binning (10 bins by default)
-  // const [counts, binEdges] = np.histogram(
-  //   np.array([1, 2, 3, 4, 5, 2, 3, 4, 1, 3])
-  // );
-  // console.log("Counts:", counts, "\n");
-  // console.log("Bin edges:", binEdges, "\n");
-  // console.log("Number of bins:", counts.shape[0], "\n");
-  const edges = binEdges.toArray();
-  const carr = counts.toArray();
-  const ret = [carr[0], ...carr].map((c, i) => {
-    return { x: Math.round(edges[i]), y: c };
-  });
-  return ret;
-});
-
-const defaultPaint = {
+// The styling to use for the maplibre features. See: https://maplibre.org/maplibre-style-spec/layers/
+// NOTE: if you make mistakes in any of the property names, the entire style will break and no features will be shown that use it,
+//       so beware of the proper attribute names for a particular layer type, or whether that layer defines that attribute at all.
+//       For instance, a fill layer does not define 'line-width'.
+const paintSocial = {
   "fill-outline-color": [
     "case",
     ["boolean", ["feature-state", "selected"], false],
@@ -1532,32 +1144,13 @@ const defaultPaint = {
   "fill-color": "#7f837f94"
 };
 
-// let paint = ref({
-//   "fill-color": [
-//     "interpolate",
-//     ["linear"],
-//     ["get", "avg_gas_consumption_mu"], // Numerical GeoJSON property
-//     0,
-//     "#20cf2c",
-//     // 500, '#3978eb',
-//     2000,
-//     "#6e004f"
-//   ],
-//   "fill-opacity": [
-//     "case",
-//     ["boolean", ["feature-state", "hover"], false],
-//     1,
-//     0.9
-//   ]
-// });
-
 const paintBoundaries = {
   "line-color": "#fc0000",
   "line-layer-opacity": 0.5,
   "line-width": 2
 };
 
-const paintSelection = {
+const paintSocialSelection = {
   "line-color": [
     "case",
     ["boolean", ["feature-state", "hover"], false],
@@ -1586,9 +1179,7 @@ const paintSelection = {
   ]
 };
 
-let paintBuildings = ref({
-  // "fill-extrusion-outline-color": "#0000FF",
-
+const paintBuildings = ref({
   "fill-extrusion-color": [
     "case",
     ["boolean", ["feature-state", "highlight"], false],
@@ -1618,309 +1209,199 @@ let paintBuildings = ref({
   ]
 });
 
-function message(str: string, color = "purple") {
-  $q.notify({
-    message: str,
-    color: color,
-    position: "top-right"
-  });
-}
+//========================================================================
+// REACTIVITY - VARIABLES
+//========================================================================
 
-async function clickBuilding(e) {
-  if (e.originalEvent.ctrlKey || e.originalEvent.metaKey) {
-    if (!selectedBuildingIds.value.includes(e.features[0].id)) {
-      selectBuildings([...selectedBuildingIds.value, e.features[0].id]);
-    } else {
-      selectBuildings(
-        selectedBuildingIds.value.filter(id => id != e.features[0].id)
-      );
-    }
-  } else {
-    selectBuildings([e.features[0].id]);
-  }
-  e.preventDefault();
-}
+// This stores the building features. To access the properties of the features conveniently per building ID, use
+// the computed 'buildingProperties', which uses integer building ID keys like the backend does.
+const buildings = ref<{ [key: string]: object }>({});
 
-// NOTE: May need debouncing for IDF querying. Method call that starts late?
-async function selectBuildings(buildingIds: number[]) {
-  for (const oldSelectedBuildingId of selectedBuildingIds.value.splice(
-    0,
-    selectedBuildingIds.value.length
-  )) {
-    mapHolder?.map?.setFeatureState(
-      { source: "buildings", id: oldSelectedBuildingId },
-      { click: false }
-    );
-  }
+// The currently selected cooling/heating retrofit.
+const coolingRetrofit = ref<ActiveRetrofit>(
+  activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value
+);
+const heatingRetrofit = ref<ActiveRetrofit>(
+  activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value
+);
 
-  for (const newSelectedBuildingId of buildingIds) {
-    selectedBuildingIds.value.push(newSelectedBuildingId);
+// The currently selected passive retrofit.
+const passiveRetrofit = ref<RetrofitPackage>(retrofits.value[0]?.value);
 
-    mapHolder?.map?.setFeatureState(
-      { source: "buildings", id: newSelectedBuildingId },
-      { click: true }
-    );
-  }
+// Refs for the expansion menus in the side panel.
+const showSocialFeatures = ref<boolean>(false);
+const showComputedFeatures = ref<boolean>(false);
 
-  buildingSanityChecks.forEach(check => {
-    selectedBuildingIds.value.forEach(buildingId => {
-      if (check.violated(buildingProperties.value.get(buildingId))) {
-        message(
-          `Sanity check failed for building '${buildingId}': ${check.message}, this may affect predictions.`,
-          "orange"
-        );
-        highlightBuilding(buildingId, 3000);
-      }
-    });
-  });
+// The currently selected tool.
+const currentTool = ref<"general" | "select">("general");
 
-  buildingIdToVisualize.value = selectedBuildingIds.value[0];
-}
+// Selection refs.
+// NOTE: To support selecting multiple squares, you will have to change this to a list and adapt the other methods that use it.
+const selectedSquareId = ref<number>();
+const selectedBuildingIds = ref<number[]>([]);
+const buildingIdToVisualize = ref<number>(); // The building whose chip is highlighted and 3D visualizatio is retrieved.
 
-function highlightBuilding(building: number, duration: number = 1000) {
-  mapHolder?.map?.setFeatureState(
-    { source: "buildings", id: building },
-    { highlight: true }
-  );
-  resetHighlight(building, duration);
-}
+// Refs for the loaded JSON data.
+const boundariesJSON = ref<object>({ data: {} });
+const socialJSON = ref<object>();
 
-function resetHighlight(building: number, duration: number) {
-  setTimeout(() => {
-    mapHolder?.map?.setFeatureState(
-      { source: "buildings", id: building },
-      { highlight: false }
-    );
-  }, duration);
-}
+// Refs for the tooltip popup that shows building retrofits.
+const popupCoordinates = ref<[number, number]>([0, 0]);
+const popupShow = ref(false);
+const popupText = ref("");
 
-async function reset() {
-  $q.dialog({
-    message: "Are you sure you want to reset all retrofits?",
-    ok: "Proceed",
-    cancel: true
-  }).onOk(async () => {
-    const res = await fetch(`api/reset/?user_id=${user_uuid.value}`, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json"
-      }
-    });
-    for (const [building_id, building] of Object.entries(
-      retrofittedBuildings.value
-    )) {
-      mapHolder?.map?.setFeatureState(
-        { source: "buildings", id: parseInt(building_id) },
-        { retrofit: false }
-      );
-    }
+// The currently selected social feature to visualize.
+const socialFeature = ref<SocialFeature["value"]>();
 
-    // Just to be sure, reset for all squares.
-    mapHolder?.map?.querySourceFeatures("geojson").forEach(f => {
-      mapHolder?.map?.setFeatureState(
-        { source: "geojson", id: f.id },
-        { retrofit: false }
-      );
-    });
+// All the buildings that have been retrofitted so far for this user.
+const retrofittedBuildings = ref<{ [key: string]: object }>({});
 
-    retrofittedBuildings.value = {};
-    if (selectedStateId.value != undefined) {
-      await loadBuildings(selectedStateId.value);
-    }
+//========================================================================
+// REACTIVITY - COMPUTED
+//========================================================================
 
-    message("All retrofits have been reset!", "grey");
-  });
-}
-
-async function predict() {
-  if (selectedBuildingIds.value.length) {
-    if (credits.value - retrofitCost.value < 0) {
-      message(`Current retrofit plan exceeds credit limit!`, "orange");
-      return;
-    }
-
-    if (
-      retrofit.value.name === null &&
-      coolingRetrofit.value.name ===
-        activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value.name &&
-      heatingRetrofit.value.name ===
-        activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value.name
-    ) {
-      message(
-        `Default retrofits selected, resetting retrofits for buildings: ${selectedBuildingIds.value}`,
-        "grey"
-      );
-    } else {
-      message(
-        `Computing retrofit impact for buildings: ${selectedBuildingIds.value}`
-      );
-    }
-
-    const res = await fetch(`api/predict/?user_id=${user_uuid.value}`, {
-      method: "POST",
-      body: JSON.stringify({
-        buildings: selectedBuildingIds.value,
-        r_package: retrofit.value,
-        r_active: [coolingRetrofit.value, heatingRetrofit.value].filter(
-          r =>
-            // The backend interprets this as a no-op, if it is not sent.
-            r?.name !=
-              activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value
-                .name &&
-            r?.name !=
-              activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value
-                .name
-        ),
-        square_id: selectedStateId.value
-      }),
-      headers: {
-        "Content-Type": "application/json"
-      }
-    });
-    const json = JSON.parse(await res.json());
-    for (const buildingId of selectedBuildingIds.value) {
-      const prediction = json[buildingId];
-
-      if (
-        buildingId in retrofittedBuildings.value &&
-        !("retrofit" in prediction)
-      ) {
-        delete retrofittedBuildings.value[buildingId.toString()];
-        mapHolder?.map?.setFeatureState(
-          { source: "buildings", id: buildingId },
-          { retrofit: false }
-        );
-      } else if ("retrofit" in prediction) {
-        retrofittedBuildings.value[buildingId.toString()] = prediction;
-        mapHolder?.map?.setFeatureState(
-          { source: "buildings", id: buildingId },
-          { retrofit: true }
-        );
-      }
-    }
-    console.log("predres", json);
-
-    await loadBuildings(selectedStateId.value);
-    message(
-      `Computation successfully finished for: ${selectedBuildingIds.value}`,
-      "green"
-    );
-  } else {
-    message(`Please select at least one building!`, "orange");
-  }
-}
-
-function hoverBuildingEnter(e) {
-  if (e.features.length > 0) {
-    if (hoveredBuildingStateId) {
-      mapHolder?.map?.setFeatureState(
-        { source: "buildings", id: hoveredBuildingStateId },
-        { hover: false }
-      );
-      popupShow.value = false;
-      clearTimeout(popupTimeout);
-    }
-    hoveredBuildingStateId = e.features[0].id;
-
-    mapHolder?.map?.setFeatureState(
-      { source: "buildings", id: hoveredBuildingStateId },
-      { hover: true }
-    );
-
-    popupCoordinates.value = e.lngLat;
-    if (e.features[0].properties.has_retrofit) {
-      clearTimeout(popupTimeout);
-      const retrofit_details = JSON.parse(
-        e.features[0].properties.retrofit_details
-      );
-      const passive_retrofit = retrofit_details.passive ?? { name: "none" };
-      const active_retrofits = retrofit_details.active;
-
-      popupText.value = `Retrofit Details | Passive: ${passive_retrofit?.name} | Active: ${active_retrofits?.length > 0 ? active_retrofits.map(r => r?.name).join(", ") : "none"} |`;
-      popupTimeout = setTimeout(() => {
-        if (hoveredBuildingStateId) {
-          popupShow.value = true;
-        }
-      }, 500);
-    }
-  }
-}
-
-function hoverBuildingLeave(e) {
-  if (hoveredBuildingStateId) {
-    mapHolder?.map?.setFeatureState(
-      { source: "buildings", id: hoveredBuildingStateId },
-      { hover: false }
-    );
-  }
-  hoveredBuildingStateId = undefined;
-  popupShow.value = false;
-  clearTimeout(popupTimeout);
-}
-
-function hoverSquareEnter(e) {
-  if (e.features.length > 0) {
-    if (hoveredStateId) {
-      mapHolder?.map?.getCanvas().style.setProperty("cursor", "pointer");
-      mapHolder?.map?.setFeatureState(
-        { source: "geojson", id: hoveredStateId },
-        { hover: false }
-      );
-    }
-    if (
-      selectedStateId.value === e.features[0].id &&
-      mapHolder.map.getZoom() > 17
+// A convenient way to access building feature properties. See backend for which properties are injected into the features.
+const buildingProperties = computed(
+  () =>
+    new Map<number, object>(
+      buildings.value?.features?.map(b => [parseInt(b["id"]), b.properties]) ??
+        []
     )
-      return;
+);
 
-    hoveredStateId = e.features[0].id;
-    mapHolder?.map?.setFeatureState(
-      { source: "geojson", id: hoveredStateId },
-      { hover: true }
-    );
+// Get the remaining spendable credits based on current retrofit costs and the max allowance.
+const credits = computed<number>(() => {
+  let acc = 0;
+  for (const building of Object.values(retrofittedBuildings.value)) {
+    acc += buildingRetrofitCost(building);
   }
-}
+  return creditAllowance - acc;
+});
 
-function hoverSquareLeave(e) {
-  if (hoveredStateId) {
-    mapHolder?.map?.getCanvas().style.setProperty("cursor", "");
-    mapHolder?.map?.setFeatureState(
-      { source: "geojson", id: hoveredStateId },
-      { hover: false }
-    );
+// Gets the retrofit cost of the currently selected buildings and options.
+const retrofitCost = computed<number>(() => {
+  let cost = 0;
+  const modRetro = selectedBuildingIds.value.filter(
+    id => id in retrofittedBuildings.value
+  );
+  const newRetro = selectedBuildingIds.value.filter(
+    id => !(id in retrofittedBuildings.value)
+  );
+
+  const newRetroCost = ((retrofitCostMap?.[coolingRetrofit.value.name] ?? 0) +
+    (retrofitCostMap?.[heatingRetrofit.value.name] ?? 0) +
+    (retrofitCostMap?.[passiveRetrofit.value.name] ?? 0)) as number;
+
+  cost += (newRetro.length + modRetro.length) * newRetroCost;
+
+  modRetro.forEach(
+    mr => (cost -= buildingRetrofitCost(retrofittedBuildings.value[mr]))
+  );
+
+  return cost;
+});
+
+// Gets the current social label. This contrived piece of code is needed, because Quasar/Vue tend to hide the item label from
+// the publically accessible fields of a ref. Note that you would need to add new social categories manually here.
+// TODO: Investigate a better solution.
+const socialLabel = computed(
+  () =>
+    [
+      ...socialFeaturesDemographic,
+      ...socialFeaturesFinancial,
+      ...socialFeaturesHousehold,
+      ...socialFeaturesTenure,
+      ...socialFeaturesUsage
+    ].find(s => s.value.name == socialFeature.value?.name)?.label
+);
+
+// Values of all the squares of the currently selected social feature.
+const socialValues = computed(() => {
+  if (socialFeature.value) {
+    return socialJSON.value.features
+      .map(f => f.properties[socialFeature.value?.name])
+      .filter(v => v != null && v > 0);
+  } else {
+    return [];
   }
-  hoveredStateId = undefined;
-}
+});
 
-function fadeSquare(e) {
-  mapHolder?.map?.setPaintProperty(
-    "geojson",
-    "fill-layer-opacity",
-    (0.9 * Math.pow(zoom, 4)) / Math.pow(mapHolder.map.getZoom(), 4)
-  );
-}
+// A histogram computed from the above values. The first bin edge is included by duplicating the bin, to achieve a better
+// visualization that includes the zero bar. This is needed because the charting library does not have
+// support for histograms at all, so it is approximated with an area chart instead. It's an example of the fence-post problem.
+const hist = computed(() => {
+  const arr = np.array(socialValues.value);
+  const un = np.unique(arr);
+  const bins = un.size > 15 ? 10 : un.size - 2;
+  const [counts, binEdges] = np.histogram(np.array(socialValues.value), bins);
 
-const getDenormalizedRetrofitValue = function (
-  iterable: IteratorObject<number> | number[],
-  attribute: string
-): number {
-  const numer = np.nansum(
-    np.array(
-      iterable
-        .map(id => buildingProperties.value.get(id))
-        .map(b => (b?.[attribute] ?? 0) * (b?.total_floor_area ?? 0))
-    ) ?? 0
-  );
-  const denom = np.nansum(
-    np.array(
-      iterable
-        .map(id => buildingProperties.value.get(id))
-        .map(b => b?.total_floor_area ?? 0)
-    ) ?? 0
-  );
-  return numer / denom;
-};
+  const edges = binEdges.toArray();
+  const carr = counts.toArray();
+  const ret = [carr[0], ...carr].map((c, i) => {
+    return { x: Math.round(edges[i]), y: c };
+  });
+  return ret;
+});
 
+// Highest and lowest values of the computed histogram.
+const dataHighHist = computed(
+  () => hist.value?.[hist.value?.length - 1]["x"] ?? 0
+);
+const dataLowHist = computed(() => hist.value?.[0]["x"] ?? 0);
+
+// Approximately highest and lowest values in the data. This is to avoid outliers from skewing the visuals too much.
+const dataHighApprox = computed(() =>
+  np.percentile(np.array(socialValues.value), 99.99)
+);
+const dataLowApprox = computed(() =>
+  np.percentile(np.array(socialValues.value), 0.01)
+);
+
+// Derives a layer styling for the social features layer from the currently selected feature using gradients,
+// based on the colors specified for the feature.
+const paintSocialFill = computed(() => {
+  if (socialFeature.value) {
+    return {
+      "fill-color": [
+        "interpolate",
+        ["linear"],
+        ["get", socialFeature.value?.name], // Numerical GeoJSON property
+        dataLowApprox.value,
+        socialFeature.value?.lowColor,
+        ...(socialFeature.value?.midColor
+          ? [
+              np.percentile(np.array(socialValues.value), 50),
+              socialFeature.value?.midColor
+            ]
+          : []),
+        dataHighApprox.value,
+        socialFeature.value?.highColor
+      ]
+    };
+  } else {
+    return {};
+  }
+});
+
+// The feature value of the square that is currently selected. It is found from the source features of the maplibre map, but
+// in theory you can also just find it in the 'socialJSON'.
+const selectedSquareFeatureValue = computed(() => {
+  if (socialFeature.value && selectedSquareId.value) {
+    return (
+      mapHolder?.map
+        ?.querySourceFeatures("geojson")
+        .find(f => f.id == selectedSquareId.value)?.properties[
+        socialFeature.value?.name
+      ] ?? undefined
+    );
+  } else {
+    return undefined;
+  }
+});
+
+// The initial retrofit values (the left part of the graph). It distinguishes between selected buildings and all buildings (in a square).
+// TODO: Some nasty code duplication here. One way to solve it is by using a composable: a function that returns a computed function
+//       with "init_" or "pred_" passed into it.
 const beforeRetrofitData = computed<RetrofitResult>(() => {
   return {
     name: "Before",
@@ -1942,6 +1423,7 @@ const beforeRetrofitData = computed<RetrofitResult>(() => {
   };
 });
 
+// The predicted retrofit values (the left part of the graph). It distinguishes between selected buildings and all buildings (in a square).
 const afterRetrofitData = computed<RetrofitResult>(() => {
   return {
     name: "After",
@@ -1963,6 +1445,7 @@ const afterRetrofitData = computed<RetrofitResult>(() => {
   };
 });
 
+// Used for limiting the left retrofit chart, that shows the values specified in `RETROFIT_VALUES`.
 const maxRetroValue = computed(() =>
   Math.max(
     ...RETROFIT_VALUES.map(r => beforeRetrofitData.value.selected[r]),
@@ -1970,6 +1453,7 @@ const maxRetroValue = computed(() =>
   )
 );
 
+// Used for limiting the right retrofit chart, that shows the values specified in `RETROFIT_VALUES_EXTRA` (overheating/underheating).
 const maxRetroValueExtra = computed(() =>
   Math.max(
     ...RETROFIT_VALUES_EXTRA.map(r => beforeRetrofitData.value.selected[r]),
@@ -1977,30 +1461,397 @@ const maxRetroValueExtra = computed(() =>
   )
 );
 
-//   const res = {} as RetrofitResult;
-//     for (const attr of RETROFIT_VALUES) {
-//         res.total[attr] = np.nansum(
-//           np.array(
-//             buildings.value.features.map(feat => feat.properties[`init_${attr}`])
-//           )
-//         ) as number;
-//         beforeRetrofitData.value.selected[attr] = np.nansum(
-//           np.array(
-//             buildings.value.features
-//               .filter(feat =>
-//                 selectedBuildingIds.value.includes(parseInt(feat["id"]))
-//               )
-//               .map(feat => feat.properties[`init_${attr}`])
-//           )
-//         ) as number;
-//         // afterRetrofitData.value[attr] = np.nanmean(
-//         //   np.array(
-//         //     buildings.value.features.map(feat => feat.properties[`pred_${attr}`])
-//         //   )
-//         // ) as number;
-//       }
-// }
+//========================================================================
+// REACTIVITY - WATCHERS
+//========================================================================
 
+// Needed to make tool switching work. There is probably a better way to do it, such as a click event from the tool buttons.
+watch(currentTool, async newTool => {
+  switch (newTool) {
+    case "general":
+      mapHolder?.map?.dragPan.enable();
+      mapHolder?.map?.getCanvas().style.setProperty("cursor", "");
+      break;
+    case "select":
+      mapHolder?.map?.dragPan.disable();
+      mapHolder?.map?.getCanvas().style.setProperty("cursor", "crosshair");
+      break;
+  }
+});
+
+// Automatically disables social feature visualization upon collapsing the panel.
+watch(showSocialFeatures, async newVal => {
+  if (!newVal) {
+    socialFeature.value = undefined;
+  }
+});
+
+// Automatically expands the building computation panel upon selecting a building.
+watch(selectedBuildingIds.value, newVal => {
+  if (newVal) {
+    showComputedFeatures.value = true;
+  }
+});
+
+//========================================================================
+// NONREACTIVE STATE
+//========================================================================
+// NOTE: There was no good reason to make these reactive, but you can always turn them into refs if needed.
+let hoveredSquareId: number | undefined = undefined;
+let hoveredBuildingId: number | undefined = undefined;
+let popupTimeout: number = 0;
+let activeTouchId = null;
+
+//========================================================================
+// FUNCTIONS
+//========================================================================
+
+// Get the retrofit cost for a single building, given its GeoJSON feature.
+const buildingRetrofitCost = function (building: object): number {
+  let cost = 0;
+  if (building.retrofit.passive.name) {
+    cost += retrofitCostMap?.[building.retrofit.passive.name] ?? 0;
+  }
+  for (const act of building.retrofit?.active ?? []) {
+    cost += retrofitCostMap?.[act.name] ?? 0;
+  }
+  return cost;
+};
+
+// Display a message at the top right, with a given color.
+function message(str: string, color = "purple") {
+  $q.notify({
+    message: str,
+    color: color,
+    position: "top-right"
+  });
+}
+
+// Event handler for clicking a building. If CTRL or Command is held, you can select multiple buildings, otherwise a single building is selected.
+// If no building was clicked, the building are deselected.
+async function clickBuilding(e) {
+  if (e.originalEvent.ctrlKey || e.originalEvent.metaKey) {
+    if (!selectedBuildingIds.value.includes(e.features[0].id)) {
+      selectBuildings([...selectedBuildingIds.value, e.features[0].id]);
+    } else {
+      selectBuildings(
+        selectedBuildingIds.value.filter(id => id != e.features[0].id)
+      );
+    }
+  } else {
+    selectBuildings([e.features[0].id]);
+  }
+  e.preventDefault();
+}
+
+// Main method for selecting AND deselecting buildings. Buildings are deselected by passing an empty list.
+async function selectBuildings(buildingIds: number[]) {
+  // First reset the selection feature state of the previously selected buildings.
+  for (const oldSelectedBuildingId of selectedBuildingIds.value.splice(
+    0,
+    selectedBuildingIds.value.length
+  )) {
+    mapHolder?.map?.setFeatureState(
+      { source: "buildings", id: oldSelectedBuildingId },
+      { click: false }
+    );
+  }
+
+  // Now add the selection feature state for the new buildings.
+  for (const newSelectedBuildingId of buildingIds) {
+    selectedBuildingIds.value.push(newSelectedBuildingId);
+
+    mapHolder?.map?.setFeatureState(
+      { source: "buildings", id: newSelectedBuildingId },
+      { click: true }
+    );
+  }
+
+  // Go through the sanity checks and fire them as needed.
+  buildingSanityChecks.forEach(check => {
+    selectedBuildingIds.value.forEach(buildingId => {
+      if (check.violated(buildingProperties.value.get(buildingId))) {
+        message(
+          `Sanity check failed for building '${buildingId}': ${check.message}, this may affect predictions.`,
+          "orange"
+        );
+        highlightBuilding(buildingId, 3000);
+      }
+    });
+  });
+
+  // Pick the first building as the building to highlight in the computation panel. This building will have its 3D visualization retrieved if available.
+  buildingIdToVisualize.value = selectedBuildingIds.value[0];
+}
+
+// Briefly highlight a building, used for locating it.
+function highlightBuilding(building: number, duration: number = 1000) {
+  setTimeout(() => {
+    mapHolder?.map?.setFeatureState(
+      { source: "buildings", id: building },
+      { highlight: false }
+    );
+  }, duration);
+  mapHolder?.map?.setFeatureState(
+    { source: "buildings", id: building },
+    { highlight: true }
+  );
+}
+
+// Event handler for the "Reset All Retrofits" button.
+async function reset() {
+  // Show a dialog.
+  $q.dialog({
+    message: "Are you sure you want to reset all retrofits?",
+    ok: "Proceed",
+    cancel: true
+  }).onOk(async () => {
+    // Trigger reset API endpoint for the user.
+    const res = await fetch(`api/reset/?user_id=${user_uuid.value}`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json"
+      }
+    });
+
+    // Remove all retrofit feature highlights for the buildings that were retrofitted.
+    for (const [building_id, building] of Object.entries(
+      retrofittedBuildings.value
+    )) {
+      mapHolder?.map?.setFeatureState(
+        { source: "buildings", id: parseInt(building_id) },
+        { retrofit: false }
+      );
+    }
+
+    // Just to be sure, reset retrofit feature state for all squares.
+    mapHolder?.map?.querySourceFeatures("geojson").forEach(f => {
+      mapHolder?.map?.setFeatureState(
+        { source: "geojson", id: f.id },
+        { retrofit: false }
+      );
+    });
+
+    // Reset the reactive state.
+    retrofittedBuildings.value = {};
+
+    // Reload the buildings for the selected square.
+    if (selectedSquareId.value != undefined) {
+      await loadBuildings(selectedSquareId.value);
+    }
+
+    message("All retrofits have been reset!", "grey");
+  });
+}
+
+// Event handler for the "Apply Retrofit" button.
+async function predict() {
+  // Only do something if we have buildings selected.
+  if (selectedBuildingIds.value.length) {
+    // Do not proceed if the cost exceeds the available credits.
+    if (credits.value - retrofitCost.value < 0) {
+      message(`Current retrofit plan exceeds credit limit!`, "orange");
+      return;
+    }
+
+    // If we do not deviate from the defaults, mention this to the user.
+    if (
+      passiveRetrofit.value.name === null &&
+      coolingRetrofit.value.name ===
+        activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value.name &&
+      heatingRetrofit.value.name ===
+        activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value.name
+    ) {
+      message(
+        `Default retrofits selected, resetting retrofits for buildings: ${selectedBuildingIds.value}`,
+        "grey"
+      );
+    } else {
+      message(
+        `Computing retrofit impact for buildings: ${selectedBuildingIds.value}`
+      );
+    }
+
+    // Request prediction. See backend for the Pydantic models used.
+    const res = await fetch(`api/predict/?user_id=${user_uuid.value}`, {
+      method: "POST",
+      body: JSON.stringify({
+        buildings: selectedBuildingIds.value,
+        r_package: passiveRetrofit.value,
+        r_active: [coolingRetrofit.value, heatingRetrofit.value].filter(
+          r =>
+            // NOTE: The API backend passes this as a no-op to the prediction backend, if it is not sent.
+            r?.name !=
+              activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value
+                .name &&
+            r?.name !=
+              activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value
+                .name
+        ),
+        square_id: selectedSquareId.value // This is simply for some rudimentary backtracking of which square a retrofitted building is in.
+      }),
+      headers: {
+        "Content-Type": "application/json"
+      }
+    });
+    const json = JSON.parse(await res.json());
+
+    // Update the retrofitted buildings ref. A bit crude.
+    for (const buildingId of selectedBuildingIds.value) {
+      const prediction = json[buildingId];
+
+      if (
+        buildingId in retrofittedBuildings.value &&
+        !("retrofit" in prediction)
+      ) {
+        delete retrofittedBuildings.value[buildingId.toString()];
+        mapHolder?.map?.setFeatureState(
+          { source: "buildings", id: buildingId },
+          { retrofit: false }
+        );
+      } else if ("retrofit" in prediction) {
+        retrofittedBuildings.value[buildingId.toString()] = prediction;
+        mapHolder?.map?.setFeatureState(
+          { source: "buildings", id: buildingId },
+          { retrofit: true }
+        );
+      }
+    }
+    console.log("Prediction Results", json);
+
+    // Reload buildings for selected square.
+    await loadBuildings(selectedSquareId.value);
+    message(
+      `Computation successfully finished for: ${selectedBuildingIds.value}`,
+      "green"
+    );
+  } else {
+    message(`Please select at least one building!`, "orange");
+  }
+}
+
+// Event handler for when the mouse enters a building feature. Most of the code is for handling the tooltip...
+function hoverBuildingEnter(e) {
+  if (e.features.length > 0) {
+    if (hoveredBuildingId) {
+      mapHolder?.map?.setFeatureState(
+        { source: "buildings", id: hoveredBuildingId },
+        { hover: false }
+      );
+      popupShow.value = false;
+      clearTimeout(popupTimeout);
+    }
+    hoveredBuildingId = e.features[0].id;
+
+    mapHolder?.map?.setFeatureState(
+      { source: "buildings", id: hoveredBuildingId },
+      { hover: true }
+    );
+
+    popupCoordinates.value = e.lngLat;
+    if (e.features[0].properties.has_retrofit) {
+      clearTimeout(popupTimeout);
+      const retrofit_details = JSON.parse(
+        e.features[0].properties.retrofit_details
+      );
+      const passive_retrofit = retrofit_details.passive ?? { name: "none" };
+      const active_retrofits = retrofit_details.active;
+
+      popupText.value = `Retrofit Details | Passive: ${passive_retrofit?.name} | Active: ${active_retrofits?.length > 0 ? active_retrofits.map(r => r?.name).join(", ") : "none"} |`;
+      popupTimeout = setTimeout(() => {
+        if (hoveredBuildingId) {
+          popupShow.value = true;
+        }
+      }, 500);
+    }
+  }
+}
+
+// Event handler for when the mouse leaves a building feature.
+function hoverBuildingLeave(e) {
+  if (hoveredBuildingId) {
+    mapHolder?.map?.setFeatureState(
+      { source: "buildings", id: hoveredBuildingId },
+      { hover: false }
+    );
+  }
+  hoveredBuildingId = undefined;
+  popupShow.value = false;
+  clearTimeout(popupTimeout);
+}
+
+// Event handler for when the mouse enters a social feature square.
+function hoverSquareEnter(e) {
+  if (e.features.length > 0) {
+    if (hoveredSquareId) {
+      mapHolder?.map?.getCanvas().style.setProperty("cursor", "pointer");
+      mapHolder?.map?.setFeatureState(
+        { source: "geojson", id: hoveredSquareId },
+        { hover: false }
+      );
+    }
+
+    // If the square is already selected and we are close enough, don't highlight it.
+    if (
+      selectedSquareId.value === e.features[0].id &&
+      mapHolder.map.getZoom() > 17
+    )
+      return;
+
+    hoveredSquareId = e.features[0].id;
+    mapHolder?.map?.setFeatureState(
+      { source: "geojson", id: hoveredSquareId },
+      { hover: true }
+    );
+  }
+}
+
+// Event handler for when the mouse leaves a social feature square.
+function hoverSquareLeave(e) {
+  if (hoveredSquareId) {
+    mapHolder?.map?.getCanvas().style.setProperty("cursor", "");
+    mapHolder?.map?.setFeatureState(
+      { source: "geojson", id: hoveredSquareId },
+      { hover: false }
+    );
+  }
+  hoveredSquareId = undefined;
+}
+
+// Event handler for when the user zooms the map. It makes the squares fade as the map is more zoomed in, so that the buildings become more visible.
+function fadeSquare(e) {
+  mapHolder?.map?.setPaintProperty(
+    "geojson",
+    "fill-layer-opacity",
+    (0.9 * Math.pow(defaultZoom, 4)) / Math.pow(mapHolder.map.getZoom(), 4)
+  );
+}
+
+// Gets a total value that is divided by the total area of all the selected buildings.
+// TODO: `attribute` should probably be of type `RETROFIT_VALUES | RETROFIT_VALUES_EXTRA`
+const getDenormalizedRetrofitValue = function (
+  iterable: IteratorObject<number> | number[],
+  attribute: string
+): number {
+  const numer = np.nansum(
+    np.array(
+      iterable
+        .map(id => buildingProperties.value.get(id))
+        .map(b => (b?.[attribute] ?? 0) * (b?.total_floor_area ?? 0))
+    ) ?? 0
+  );
+  const denom = np.nansum(
+    np.array(
+      iterable
+        .map(id => buildingProperties.value.get(id))
+        .map(b => b?.total_floor_area ?? 0)
+    ) ?? 0
+  );
+  return numer / denom;
+};
+
+// Loads the buildings given a square ID.
+// TODO: Probably we can circumvent recombining the squares by just querying `socialJSON`.
 async function loadBuildings(squareId: number) {
   // NOTE: Maplibre cuts polygons up when zooming in, which is why we have to do this annoying dance of
   //       recombining them based on the clicked id.
@@ -2013,6 +1864,7 @@ async function loadBuildings(squareId: number) {
   );
   const square = combined.geometry.coordinates[0];
 
+  // Zoom in on and pan to the square.
   mapHolder?.map?.flyTo({
     center: center(combined).geometry.coordinates,
     zoom: 18
@@ -2028,6 +1880,8 @@ async function loadBuildings(squareId: number) {
   });
 
   // NOTE: This is for github demo-ing purposes.
+  //       It is an example of using pyodide.
+
   // const str = JSON.stringify({ coordinates: square });
   // const value = await pyodideInstance.value?.runPythonAsync(`
   //   square = json.loads('${str}')
@@ -2036,17 +1890,12 @@ async function loadBuildings(squareId: number) {
   //   intersected.to_json()
   // `);
   // const parsed = JSON.parse(value);
-
-  // console.log(parsed);
   // buildings.value = parsed;
+
   buildings.value = JSON.parse(await res2.json());
   console.log("Fetched Buildings", buildings.value);
-  // console.log(
-  //   "???",
-  //   beforeRetrofitData.value.selected,
-  //   beforeRetrofitData.value.total
-  // );
 
+  // TODO: Probably there is a much nicer way to ensure proper building feature highlight-management, e.g. via watchers.
   buildings.value.features.forEach(building => {
     if (building.properties.has_retrofit) {
       mapHolder?.map?.setFeatureState(
@@ -2061,34 +1910,41 @@ async function loadBuildings(squareId: number) {
   });
 }
 
-async function squareZoom(e) {
+// Click event handler for clicking a square.
+async function clickSquare(e) {
   if (e._defaultPrevented) return;
 
   if (e.features) {
+    // Don't click the square if it is already selected and we are zoomed in far enough.
+    // This prevents annoying jumping around when clicking buildings.
     if (
-      selectedStateId.value === e.features[0].id &&
+      selectedSquareId.value === e.features[0].id &&
       mapHolder.map.getZoom() > 17
     )
       return;
 
-    if (selectedStateId.value) {
+    if (selectedSquareId.value) {
       mapHolder?.map?.setFeatureState(
-        { source: "geojson", id: selectedStateId.value },
+        { source: "geojson", id: selectedSquareId.value },
         { selected: false }
       );
     }
-    selectedStateId.value = e.features[0].id;
+    selectedSquareId.value = e.features[0].id;
     selectBuildings([]);
     mapHolder?.map?.setFeatureState(
-      { source: "geojson", id: selectedStateId.value },
+      { source: "geojson", id: selectedSquareId.value },
       { selected: true }
     );
 
-    await loadBuildings(selectedStateId.value);
+    await loadBuildings(selectedSquareId.value);
   }
 }
-let activeTouchId = null;
 
+//=================================================================================
+// APP INITIALIZATION CODE
+//=================================================================================
+
+// AI GENERATED H4X TO MAKE BOX SELECTION WORK WITH TOUCH
 const createMouseEvent = (type, touch) =>
   new MouseEvent(type, {
     bubbles: true,
@@ -2132,6 +1988,7 @@ const handleTouch = e => {
 };
 
 // Do things here that require maplibre to be fully loaded.
+// Placed here due to its relatedness to onMounted and initialization.
 watch(
   () => mapHolder.isLoaded,
   async isLoaded => {
@@ -2155,7 +2012,6 @@ watch(
     // Keep track of retroed buildings so far.
     const res = await fetch(`api/retrofits/?user_id=${user_uuid.value}`, {
       method: "GET",
-      // body: JSON.stringify({ coordinates: square, square_id: squareId }),
       headers: {
         "Content-Type": "application/json"
       }
@@ -2163,7 +2019,7 @@ watch(
 
     retrofittedBuildings.value = JSON.parse(await res.json());
 
-    // Mark the squares
+    // Mark the squares that have retrofitted buildings.
     Object.values(retrofittedBuildings.value).forEach(building => {
       if (building.square_id != undefined) {
         mapHolder?.map?.setFeatureState(
@@ -2174,9 +2030,26 @@ watch(
     });
 
     console.log("Retrofitted Buildings", retrofittedBuildings.value);
+
+    // The trick that allows the box zoom handler to select buildings.
+    mapHolder.map.boxZoom._boxZoomEnd = (mapInstance, p0, p1) => {
+      const features = mapInstance.queryRenderedFeatures(
+        [
+          [Math.min(p0.x, p1.x), Math.min(p0.y, p1.y)],
+          [Math.max(p0.x, p1.x), Math.max(p0.y, p1.y)]
+        ],
+        { layers: ["buildings"] }
+      );
+      const ids: number[] = [
+        ...new Set(features.map(feature => feature.id).filter(id => id != null))
+      ];
+
+      selectBuildings(ids);
+    };
   },
   { immediate: true }
 );
+
 onMounted(async () => {
   if (user_uuid.value === "") {
     user_uuid.value = uuidv4();
@@ -2194,6 +2067,9 @@ onMounted(async () => {
 
   socialJSON.value = await (await fetch(rotterdamUrl)).json();
 
+  // NOTE: This is code to load pyodide.
+  //       In case you want to use it. It supports geopandas among other things.
+
   // const pyodide = await loadPyodide({
   //   indexURL: "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/"
   // });
@@ -2210,61 +2086,15 @@ onMounted(async () => {
   //   gdf = gpd.read_file(io.StringIO('${data}'), fid_as_index=True).set_index("id")
   // `);
   // pyodideInstance.value = pyodide;
-  // mapHolder?.map?.boxZoom.disable();
-  if (mapHolder?.map) {
-    // const handleMouseDown = e => {
-    //   if (e.button !== 0 || !mapHolder?.map) return;
-
-    //   // MapLibre's internal boxZoom checks `e.shiftKey` and `e.button === 0`
-    //   const fakeShiftEvent = new MouseEvent("mousedown", {
-    //     bubbles: true,
-    //     cancelable: true,
-    //     clientX: e.clientX,
-    //     clientY: e.clientY,
-    //     button: 0,
-    //     buttons: 1,
-    //     shiftKey: true
-    //   });
-    //   e.shiftKey = true;
-    //   mapHolder?.map.boxZoom.mousedown(e, e.point);
-    // };
-    // const container = mapHolder.map.getCanvasContainer();
-    // container.addEventListener("mousedown", handleMouseDown);
-
-    //     const fakeShiftEvent = new MouseEvent('mousedown', {
-    //   bubbles: true,
-    //   cancelable: true,
-    //   clientX: e.clientX,
-    //   clientY: e.clientY,
-    //   button: 0,
-    //   buttons: 1,
-    //   shiftKey: true,
-    // });
-
-    // rawMap.boxZoom._onMouseDown(fakeShiftEvent)
-
-    mapHolder.map.boxZoom._boxZoomEnd = (mapInstance, p0, p1) => {
-      const features = mapInstance.queryRenderedFeatures(
-        [
-          [Math.min(p0.x, p1.x), Math.min(p0.y, p1.y)],
-          [Math.max(p0.x, p1.x), Math.max(p0.y, p1.y)]
-        ],
-        { layers: ["buildings"] }
-      );
-      const ids: number[] = [
-        ...new Set(features.map(feature => feature.id).filter(id => id != null))
-      ];
-
-      selectBuildings(ids);
-    };
-  }
-  // mapHolder?.map?.dragPan.disable();
 });
 </script>
 
 <style lang="scss">
 @import "maplibre-gl/dist/maplibre-gl.css";
 
+// Used to make the maplibre tool holders transparent and click-through, for the charts mainly.
+// If you want chart tooltips to work, then you must use `pointer-events: auto` on the sub-divs containing them.
+// but then they are also no longer clickthrough and may interfere with using the map.
 .translucent {
   background-color: rgba(255, 255, 255, 0.05);
   box-shadow: 0 0 10px 5px rgba(250, 249, 249, 0.01) inset !important;

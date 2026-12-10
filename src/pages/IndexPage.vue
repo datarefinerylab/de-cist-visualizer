@@ -289,7 +289,6 @@
                     type="monotone"
                     :areaStyle="{ fill: '#1976d2', stroke: '#1976d2' }"
                   />
-                  <!-- TODO: Cap the square indicator by datalow/datahigh -->
                   <Marker
                     v-if="selectedSquareFeatureValue >= dataLowHist"
                     :value="

@@ -11,7 +11,7 @@ A Quasar project.
 5. Run `quasar dev` from the repository root to start the application in development mode.
 6. You can access the app at: http://localhost:9000/
 
-The application will hot-reload on changes. In order for it to be fully functional, you also need to have the backend running, have a look at the `DE-CIST backend` repository for that.
+The application will hot-reload on changes. In order for it to be fully functional, you also need to have the backend running, have a look at the `DE-CIST backend` repository for that. The backend is expected to be hosted at `localhost:8000`.
 
 ## Project Structure and Data
 

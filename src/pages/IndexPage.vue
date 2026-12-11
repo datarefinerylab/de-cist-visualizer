@@ -787,7 +787,7 @@ import {
 import Labels from "@/components/LabelsLayer.vue"; // Custom component for labels above the bars.
 
 // Docs: https://turfjs.org/
-import { center, featureCollection, isNumber, union } from "@turf/turf";
+import { center, isNumber } from "@turf/turf";
 
 // Docs: https://pyodide.org/en/stable/usage/index.html
 // NOTE: Currently unused, but if you ever need Python in the frontend, this is the way.
@@ -1382,14 +1382,15 @@ const paintSocialFill = computed(() => {
   }
 });
 
-// The feature value of the square that is currently selected. It is found from the source features of the maplibre map, but
-// in theory you can also just find it in the 'socialJSON'.
+// The feature value of the square that is currently selected. It is read from 'socialJSON', where the index of a square
+// in the feature array equals its generated maplibre feature id (`:generate-id="true"` on the same GeoJSON file).
+function getSquareFeature(squareId: number) {
+  return (socialJSON.value as any)?.features?.[squareId];
+}
 const selectedSquareFeatureValue = computed(() => {
   if (socialFeature.value && selectedSquareId.value) {
     return (
-      mapHolder?.map
-        ?.querySourceFeatures("geojson")
-        .find(f => f.id == selectedSquareId.value)?.properties[
+      getSquareFeature(selectedSquareId.value)?.properties?.[
         socialFeature.value?.name
       ] ?? undefined
     );
@@ -1623,13 +1624,18 @@ async function reset() {
       );
     }
 
-    // Just to be sure, reset retrofit feature state for all squares.
-    mapHolder?.map?.querySourceFeatures("geojson").forEach(f => {
-      mapHolder?.map?.setFeatureState(
-        { source: "geojson", id: f.id },
-        { retrofit: false }
-      );
-    });
+    // Remove the retrofit highlight of all squares that contain retrofitted buildings. This does not depend on which
+    // map tiles are currently loaded.
+    for (const squareId of new Set(
+      Object.values(retrofittedBuildings.value).map((b: any) => b.square_id)
+    )) {
+      if (squareId != undefined) {
+        mapHolder?.map?.setFeatureState(
+          { source: "geojson", id: squareId },
+          { retrofit: false }
+        );
+      }
+    }
 
     // Reset the reactive state.
     retrofittedBuildings.value = {};
@@ -1850,24 +1856,24 @@ const getDenormalizedRetrofitValue = function (
 };
 
 // Loads the buildings given a square ID.
-// TODO: Probably we can circumvent recombining the squares by just querying `socialJSON`.
-async function loadBuildings(squareId: number) {
-  // NOTE: Maplibre cuts polygons up when zooming in, which is why we have to do this annoying dance of
-  //       recombining them based on the clicked id.
-  const matchingFragments = mapHolder?.map?.querySourceFeatures("geojson", {
-    sourceLayer: "geojson",
-    filter: ["==", ["id"], squareId]
-  });
-  const combined = union(
-    featureCollection([...matchingFragments, ...matchingFragments])
-  );
+// NOTE: The square is read from `socialJSON` (the complete GeoJSON), because maplibre cuts polygons up per tile.
+//       The index of a feature in `socialJSON` is its generated maplibre feature id.
+async function loadBuildings(squareId: number, flyToSquare = false) {
+  const combined = getSquareFeature(squareId);
+  if (!combined) {
+    console.error(`Square ${squareId} not found in the loaded GeoJSON`);
+    message(`Square ${squareId} could not be found.`, "negative");
+    return;
+  }
   const square = combined.geometry.coordinates[0];
 
-  // Zoom in on and pan to the square.
-  mapHolder?.map?.flyTo({
-    center: center(combined).geometry.coordinates,
-    zoom: 18
-  });
+  // Zoom in on and pan to the square, only when the user clicked it.
+  if (flyToSquare) {
+    mapHolder?.map?.flyTo({
+      center: center(combined).geometry.coordinates,
+      zoom: 18
+    });
+  }
 
   // NOTE: This is for when we actually will use a backend.
   const res2 = await fetch(`api/buildings/?user_id=${user_uuid.value}`, {
@@ -1935,7 +1941,7 @@ async function clickSquare(e) {
       { selected: true }
     );
 
-    await loadBuildings(selectedSquareId.value);
+    await loadBuildings(selectedSquareId.value, true);
   }
 }
 

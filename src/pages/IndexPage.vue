@@ -189,6 +189,8 @@
                 label="Apply Retrofit"
                 type="submit"
                 color="primary"
+                :loading="busy"
+                :disable="busy"
               />
 
               <q-btn
@@ -197,6 +199,8 @@
                 @click="reset"
                 color="negative"
                 type="button"
+                :loading="busy"
+                :disable="busy"
               />
             </div>
           </div>
@@ -1526,6 +1530,43 @@ function message(str: string, color = "purple") {
   });
 }
 
+// True while a predict or reset request is in flight. Disables the Apply and Reset buttons.
+const busy = ref(false);
+
+// Performs a backend request. Checks `res.ok` and returns the parsed body (the API returns JSON-encoded strings
+// for GeoJSON, which are parsed here as well). On failure, a notification with the status is shown and `ok` is false.
+// NOTE: A successful body can itself be `null` (e.g. `/api/reset/`), so success is reported via `ok`, not via the data.
+async function apiRequest(
+  url: string,
+  init: RequestInit,
+  what: string
+): Promise<{ ok: true; data: any } | { ok: false }> {
+  try {
+    const res = await fetch(url, init);
+    if (!res.ok) {
+      let detail = res.statusText;
+      try {
+        const body = await res.json();
+        const d = body?.detail ?? body;
+        detail = typeof d === "string" ? d : JSON.stringify(d);
+      } catch (parseErr) {
+        // The error body is not JSON, keep the status text.
+        console.error("Could not parse error response body", parseErr);
+      }
+      throw new Error(`${res.status} ${detail}`.slice(0, 300));
+    }
+    const data = await res.json();
+    return { ok: true, data: typeof data === "string" ? JSON.parse(data) : data };
+  } catch (err) {
+    console.error(`${what} failed`, err);
+    message(
+      `${what} failed: ${err instanceof Error ? err.message : err}`,
+      "negative"
+    );
+    return { ok: false };
+  }
+}
+
 // Event handler for clicking a building. If CTRL or Command is held, you can select multiple buildings, otherwise a single building is selected.
 // If no building was clicked, the building are deselected.
 async function clickBuilding(e) {
@@ -1605,47 +1646,59 @@ async function reset() {
     ok: "Proceed",
     cancel: true
   }).onOk(async () => {
-    // Trigger reset API endpoint for the user.
-    const res = await fetch(`api/reset/?user_id=${user_uuid.value}`, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json"
+    if (busy.value) return;
+    busy.value = true;
+    try {
+      // Trigger reset API endpoint for the user.
+      const res = await apiRequest(
+        `api/reset/?user_id=${user_uuid.value}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json"
+          }
+        },
+        "Reset"
+      );
+      if (!res.ok) return;
+
+      // Remove all retrofit feature highlights for the buildings that were retrofitted.
+      for (const [building_id, building] of Object.entries(
+        retrofittedBuildings.value
+      )) {
+        mapHolder?.map?.setFeatureState(
+          { source: "buildings", id: parseInt(building_id) },
+          { retrofit: false }
+        );
       }
-    });
 
-    // Remove all retrofit feature highlights for the buildings that were retrofitted.
-    for (const [building_id, building] of Object.entries(
-      retrofittedBuildings.value
-    )) {
-      mapHolder?.map?.setFeatureState(
-        { source: "buildings", id: parseInt(building_id) },
-        { retrofit: false }
-      );
+      // Just to be sure, reset retrofit feature state for all squares.
+      mapHolder?.map?.querySourceFeatures("geojson").forEach(f => {
+        mapHolder?.map?.setFeatureState(
+          { source: "geojson", id: f.id },
+          { retrofit: false }
+        );
+      });
+
+      // Reset the reactive state.
+      retrofittedBuildings.value = {};
+
+      // Reload the buildings for the selected square.
+      if (selectedSquareId.value != undefined) {
+        await loadBuildings(selectedSquareId.value);
+      }
+
+      message("All retrofits have been reset!", "grey");
+    } finally {
+      busy.value = false;
     }
-
-    // Just to be sure, reset retrofit feature state for all squares.
-    mapHolder?.map?.querySourceFeatures("geojson").forEach(f => {
-      mapHolder?.map?.setFeatureState(
-        { source: "geojson", id: f.id },
-        { retrofit: false }
-      );
-    });
-
-    // Reset the reactive state.
-    retrofittedBuildings.value = {};
-
-    // Reload the buildings for the selected square.
-    if (selectedSquareId.value != undefined) {
-      await loadBuildings(selectedSquareId.value);
-    }
-
-    message("All retrofits have been reset!", "grey");
   });
 }
 
 // Event handler for the "Apply Retrofit" button.
 async function predict() {
   // Only do something if we have buildings selected.
+  if (busy.value) return;
   if (selectedBuildingIds.value.length) {
     // Do not proceed if the cost exceeds the available credits.
     if (credits.value - retrofitCost.value < 0) {
@@ -1653,77 +1706,90 @@ async function predict() {
       return;
     }
 
-    // If we do not deviate from the defaults, mention this to the user.
-    if (
-      passiveRetrofit.value.name === null &&
-      coolingRetrofit.value.name ===
-        activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value.name &&
-      heatingRetrofit.value.name ===
-        activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value.name
-    ) {
-      message(
-        `Default retrofits selected, resetting retrofits for buildings: ${selectedBuildingIds.value}`,
-        "grey"
-      );
-    } else {
-      message(
-        `Computing retrofit impact for buildings: ${selectedBuildingIds.value}`
-      );
-    }
+    // Snapshot the selection, so that changes while the request is in flight do not affect this request.
+    const ids = [...selectedBuildingIds.value];
+    const square = selectedSquareId.value;
 
-    // Request prediction. See backend for the Pydantic models used.
-    const res = await fetch(`api/predict/?user_id=${user_uuid.value}`, {
-      method: "POST",
-      body: JSON.stringify({
-        buildings: selectedBuildingIds.value,
-        r_package: passiveRetrofit.value,
-        r_active: [coolingRetrofit.value, heatingRetrofit.value].filter(
-          r =>
-            // NOTE: The API backend passes this as a no-op to the prediction backend, if it is not sent.
-            r?.name !=
-              activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value
-                .name &&
-            r?.name !=
-              activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value
-                .name
-        ),
-        square_id: selectedSquareId.value // This is simply for some rudimentary backtracking of which square a retrofitted building is in.
-      }),
-      headers: {
-        "Content-Type": "application/json"
-      }
-    });
-    const json = JSON.parse(await res.json());
-
-    // Update the retrofitted buildings ref. A bit crude.
-    for (const buildingId of selectedBuildingIds.value) {
-      const prediction = json[buildingId];
-
+    busy.value = true;
+    try {
+      // If we do not deviate from the defaults, mention this to the user.
       if (
-        buildingId in retrofittedBuildings.value &&
-        !("retrofit" in prediction)
+        passiveRetrofit.value.name === null &&
+        coolingRetrofit.value.name ===
+          activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value.name &&
+        heatingRetrofit.value.name ===
+          activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value.name
       ) {
-        delete retrofittedBuildings.value[buildingId.toString()];
-        mapHolder?.map?.setFeatureState(
-          { source: "buildings", id: buildingId },
-          { retrofit: false }
+        message(
+          `Default retrofits selected, resetting retrofits for buildings: ${ids}`,
+          "grey"
         );
-      } else if ("retrofit" in prediction) {
-        retrofittedBuildings.value[buildingId.toString()] = prediction;
-        mapHolder?.map?.setFeatureState(
-          { source: "buildings", id: buildingId },
-          { retrofit: true }
+      } else {
+        message(
+          `Computing retrofit impact for buildings: ${ids}`
         );
       }
-    }
-    console.log("Prediction Results", json);
 
-    // Reload buildings for selected square.
-    await loadBuildings(selectedSquareId.value);
-    message(
-      `Computation successfully finished for: ${selectedBuildingIds.value}`,
-      "green"
-    );
+      // Request prediction. See backend for the Pydantic models used.
+      const result = await apiRequest(
+        `api/predict/?user_id=${user_uuid.value}`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            buildings: ids,
+            r_package: passiveRetrofit.value,
+            r_active: [coolingRetrofit.value, heatingRetrofit.value].filter(
+              r =>
+                // NOTE: The API backend passes this as a no-op to the prediction backend, if it is not sent.
+                r?.name !=
+                  activeHeatingRetrofits.value[defaultHeatingRetrofitIndex]?.value
+                    .name &&
+                r?.name !=
+                  activeCoolingRetrofits.value[defaultCoolingRetrofitIndex]?.value
+                    .name
+            ),
+            square_id: square // This is simply for some rudimentary backtracking of which square a retrofitted building is in.
+          }),
+          headers: {
+            "Content-Type": "application/json"
+          }
+        },
+        "Retrofit computation"
+      );
+      if (!result.ok) return;
+      const json = result.data;
+
+      // Update the retrofitted buildings ref. A bit crude.
+      for (const buildingId of ids) {
+        const prediction = json[buildingId];
+
+        if (
+          buildingId in retrofittedBuildings.value &&
+          !("retrofit" in prediction)
+        ) {
+          delete retrofittedBuildings.value[buildingId.toString()];
+          mapHolder?.map?.setFeatureState(
+            { source: "buildings", id: buildingId },
+            { retrofit: false }
+          );
+        } else if ("retrofit" in prediction) {
+          retrofittedBuildings.value[buildingId.toString()] = prediction;
+          mapHolder?.map?.setFeatureState(
+            { source: "buildings", id: buildingId },
+            { retrofit: true }
+          );
+        }
+      }
+      console.log("Prediction Results", json);
+
+      // Reload buildings for the square the request was made for, unless the user has moved on to another square.
+      if (square != undefined && square === selectedSquareId.value) {
+        await loadBuildings(square);
+      }
+      message(`Computation successfully finished for: ${ids}`, "green");
+    } finally {
+      busy.value = false;
+    }
   } else {
     message(`Please select at least one building!`, "orange");
   }
@@ -1851,7 +1917,10 @@ const getDenormalizedRetrofitValue = function (
 
 // Loads the buildings given a square ID.
 // TODO: Probably we can circumvent recombining the squares by just querying `socialJSON`.
-async function loadBuildings(squareId: number) {
+// Returns false if the request failed (a notification has been shown). Responses that are not for the latest request are ignored.
+let buildingsRequestId = 0;
+async function loadBuildings(squareId: number): Promise<boolean> {
+  const requestId = ++buildingsRequestId;
   // NOTE: Maplibre cuts polygons up when zooming in, which is why we have to do this annoying dance of
   //       recombining them based on the clicked id.
   const matchingFragments = mapHolder?.map?.querySourceFeatures("geojson", {
@@ -1870,13 +1939,21 @@ async function loadBuildings(squareId: number) {
   });
 
   // NOTE: This is for when we actually will use a backend.
-  const res2 = await fetch(`api/buildings/?user_id=${user_uuid.value}`, {
-    method: "POST",
-    body: JSON.stringify({ coordinates: square, square_id: squareId }),
-    headers: {
-      "Content-Type": "application/json"
-    }
-  });
+  const fetched = await apiRequest(
+    `api/buildings/?user_id=${user_uuid.value}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ coordinates: square, square_id: squareId }),
+      headers: {
+        "Content-Type": "application/json"
+      }
+    },
+    "Loading buildings"
+  );
+
+  // A newer request was started in the meantime: drop this response.
+  if (requestId !== buildingsRequestId) return true;
+  if (!fetched.ok) return false;
 
   // NOTE: This is for github demo-ing purposes.
   //       It is an example of using pyodide.
@@ -1891,7 +1968,7 @@ async function loadBuildings(squareId: number) {
   // const parsed = JSON.parse(value);
   // buildings.value = parsed;
 
-  buildings.value = JSON.parse(await res2.json());
+  buildings.value = fetched.data;
   console.log("Fetched Buildings", buildings.value);
 
   // TODO: Probably there is a much nicer way to ensure proper building feature highlight-management, e.g. via watchers.
@@ -1907,6 +1984,7 @@ async function loadBuildings(squareId: number) {
       );
     }
   });
+  return true;
 }
 
 // Click event handler for clicking a square.
@@ -1922,6 +2000,7 @@ async function clickSquare(e) {
     )
       return;
 
+    const previousSquareId = selectedSquareId.value;
     if (selectedSquareId.value) {
       mapHolder?.map?.setFeatureState(
         { source: "geojson", id: selectedSquareId.value },
@@ -1935,7 +2014,21 @@ async function clickSquare(e) {
       { selected: true }
     );
 
-    await loadBuildings(selectedSquareId.value);
+    // If loading fails, roll back to the previous square, which still has its buildings displayed.
+    const newSquareId = selectedSquareId.value;
+    if (!(await loadBuildings(newSquareId))) {
+      mapHolder?.map?.setFeatureState(
+        { source: "geojson", id: newSquareId },
+        { selected: false }
+      );
+      if (previousSquareId != undefined) {
+        mapHolder?.map?.setFeatureState(
+          { source: "geojson", id: previousSquareId },
+          { selected: true }
+        );
+      }
+      selectedSquareId.value = previousSquareId;
+    }
   }
 }
 
@@ -2009,14 +2102,17 @@ watch(
     );
 
     // Keep track of retroed buildings so far.
-    const res = await fetch(`api/retrofits/?user_id=${user_uuid.value}`, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json"
-      }
-    });
-
-    retrofittedBuildings.value = JSON.parse(await res.json());
+    const retrofits = await apiRequest(
+      `api/retrofits/?user_id=${user_uuid.value}`,
+      {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json"
+        }
+      },
+      "Loading retrofits"
+    );
+    retrofittedBuildings.value = (retrofits.ok && retrofits.data) || {};
 
     // Mark the squares that have retrofitted buildings.
     Object.values(retrofittedBuildings.value).forEach(building => {

@@ -1534,12 +1534,13 @@ function message(str: string, color = "purple") {
 const busy = ref(false);
 
 // Performs a backend request. Checks `res.ok` and returns the parsed body (the API returns JSON-encoded strings
-// for GeoJSON, which are parsed here as well). On failure, a notification with the status is shown and `null` is returned.
+// for GeoJSON, which are parsed here as well). On failure, a notification with the status is shown and `ok` is false.
+// NOTE: A successful body can itself be `null` (e.g. `/api/reset/`), so success is reported via `ok`, not via the data.
 async function apiRequest(
   url: string,
   init: RequestInit,
   what: string
-): Promise<any | null> {
+): Promise<{ ok: true; data: any } | { ok: false }> {
   try {
     const res = await fetch(url, init);
     if (!res.ok) {
@@ -1555,14 +1556,14 @@ async function apiRequest(
       throw new Error(`${res.status} ${detail}`.slice(0, 300));
     }
     const data = await res.json();
-    return typeof data === "string" ? JSON.parse(data) : data;
+    return { ok: true, data: typeof data === "string" ? JSON.parse(data) : data };
   } catch (err) {
     console.error(`${what} failed`, err);
     message(
       `${what} failed: ${err instanceof Error ? err.message : err}`,
       "negative"
     );
-    return null;
+    return { ok: false };
   }
 }
 
@@ -1659,7 +1660,7 @@ async function reset() {
         },
         "Reset"
       );
-      if (res === null) return;
+      if (!res.ok) return;
 
       // Remove all retrofit feature highlights for the buildings that were retrofitted.
       for (const [building_id, building] of Object.entries(
@@ -1730,7 +1731,7 @@ async function predict() {
       }
 
       // Request prediction. See backend for the Pydantic models used.
-      const json = await apiRequest(
+      const result = await apiRequest(
         `api/predict/?user_id=${user_uuid.value}`,
         {
           method: "POST",
@@ -1755,7 +1756,8 @@ async function predict() {
         },
         "Retrofit computation"
       );
-      if (json === null) return;
+      if (!result.ok) return;
+      const json = result.data;
 
       // Update the retrofitted buildings ref. A bit crude.
       for (const buildingId of ids) {
@@ -1951,7 +1953,7 @@ async function loadBuildings(squareId: number): Promise<boolean> {
 
   // A newer request was started in the meantime: drop this response.
   if (requestId !== buildingsRequestId) return true;
-  if (fetched === null) return false;
+  if (!fetched.ok) return false;
 
   // NOTE: This is for github demo-ing purposes.
   //       It is an example of using pyodide.
@@ -1966,7 +1968,7 @@ async function loadBuildings(squareId: number): Promise<boolean> {
   // const parsed = JSON.parse(value);
   // buildings.value = parsed;
 
-  buildings.value = fetched;
+  buildings.value = fetched.data;
   console.log("Fetched Buildings", buildings.value);
 
   // TODO: Probably there is a much nicer way to ensure proper building feature highlight-management, e.g. via watchers.
@@ -2019,7 +2021,7 @@ async function clickSquare(e) {
         { source: "geojson", id: newSquareId },
         { selected: false }
       );
-      if (previousSquareId) {
+      if (previousSquareId != undefined) {
         mapHolder?.map?.setFeatureState(
           { source: "geojson", id: previousSquareId },
           { selected: true }
@@ -2100,17 +2102,17 @@ watch(
     );
 
     // Keep track of retroed buildings so far.
-    retrofittedBuildings.value =
-      (await apiRequest(
-        `api/retrofits/?user_id=${user_uuid.value}`,
-        {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json"
-          }
-        },
-        "Loading retrofits"
-      )) ?? {};
+    const retrofits = await apiRequest(
+      `api/retrofits/?user_id=${user_uuid.value}`,
+      {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json"
+        }
+      },
+      "Loading retrofits"
+    );
+    retrofittedBuildings.value = (retrofits.ok && retrofits.data) || {};
 
     // Mark the squares that have retrofitted buildings.
     Object.values(retrofittedBuildings.value).forEach(building => {

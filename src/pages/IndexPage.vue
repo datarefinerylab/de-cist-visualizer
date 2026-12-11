@@ -95,7 +95,8 @@
             </div>
             <div class="bg-blue-grey-1">
               <q-img
-                :src="`api/idf/?bag_id=${buildingIdToVisualize}&user_id=${user_uuid}`"
+                v-if="buildingIdToVisualize != null"
+                :src="`api/idf/?bag_id=${encodeURIComponent(buildingIdToVisualize)}&user_id=${encodeURIComponent(user_uuid)}&v=${idfImageVersion}`"
                 style="margin: auto"
                 width="128"
                 height="128"
@@ -1238,6 +1239,7 @@ const currentTool = ref<"general" | "select">("general");
 // NOTE: To support selecting multiple squares, you will have to change this to a list and adapt the other methods that use it.
 const selectedSquareId = ref<number>();
 const selectedBuildingIds = ref<number[]>([]);
+const idfImageVersion = ref(0); // Incremented after each successful predict/reset, so that the browser does not show a cached image.
 const buildingIdToVisualize = ref<number>(); // The building whose chip is highlighted and 3D visualizatio is retrieved.
 
 // Refs for the loaded JSON data.
@@ -1633,6 +1635,7 @@ async function reset() {
 
     // Reset the reactive state.
     retrofittedBuildings.value = {};
+    idfImageVersion.value++;
 
     // Reload the buildings for the selected square.
     if (selectedSquareId.value != undefined) {
@@ -1694,6 +1697,7 @@ async function predict() {
       }
     });
     const json = JSON.parse(await res.json());
+    idfImageVersion.value++;
 
     // Update the retrofitted buildings ref. A bit crude.
     for (const buildingId of selectedBuildingIds.value) {

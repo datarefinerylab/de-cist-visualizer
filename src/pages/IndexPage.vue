@@ -1145,7 +1145,7 @@ const paintSocial = {
 
 const paintBoundaries = {
   "line-color": "#fc0000",
-  "line-layer-opacity": 0.5,
+  "line-opacity": 0.5,
   "line-width": 2
 };
 
@@ -1819,11 +1819,20 @@ function hoverSquareLeave(e) {
 
 // Event handler for when the user zooms the map. It makes the squares fade as the map is more zoomed in, so that the buildings become more visible.
 function fadeSquare(e) {
-  mapHolder?.map?.setPaintProperty(
-    "geojson",
-    "fill-layer-opacity",
-    (0.9 * Math.pow(defaultZoom, 4)) / Math.pow(mapHolder.map.getZoom(), 4)
+  // NOTE: `fill-opacity` is a `case` expression (see `paintSocial`), so the faded value has to be put into that
+  //       expression instead of replacing it with a number, otherwise the hover highlight would be lost.
+  const map = mapHolder?.map;
+  if (!map) return;
+  const faded = Math.min(
+    1,
+    (0.9 * Math.pow(defaultZoom, 4)) / Math.pow(map.getZoom(), 4)
   );
+  map.setPaintProperty("geojson", "fill-opacity", [
+    "case",
+    ["boolean", ["feature-state", "hover"], false],
+    Math.min(1, faded + 0.25),
+    faded
+  ]);
 }
 
 // Gets a total value that is divided by the total area of all the selected buildings.

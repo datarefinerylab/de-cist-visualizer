@@ -46,8 +46,8 @@ export interface RetrofitPackage {
 
 export interface RetrofitResult {
   name: string;
-  selected: RetrofitValues;
-  total: RetrofitValues;
+  // A value is `null` when no selected building has data for it.
+  selected: Record<RetrofitValue | RetrofitValueExtra, number | null>;
 }
 
 export type RetrofitValues = Record<RetrofitValue | RetrofitValueExtra, number>;

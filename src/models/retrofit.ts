@@ -44,6 +44,35 @@ export interface RetrofitPackage {
   };
 }
 
+// The part of a retrofit option that is selected (the `value` of the option).
+export type ActiveRetrofitValue = ActiveRetrofit["value"];
+export type PassiveRetrofitValue = RetrofitPackage["value"];
+
+// A building that has been retrofitted, as returned by the backend.
+export interface RetrofittedBuilding {
+  retrofit: {
+    passive: { name: string | null };
+    active?: { name: string }[];
+  };
+  // Which square the building is in, for rudimentary backtracking.
+  square_id?: number | null;
+}
+
+// The prediction for a single building. A building that no longer has a retrofit has no `retrofit`.
+export type PredictionEntry = Partial<RetrofittedBuilding>;
+
+export function isRetrofitted(
+  prediction: PredictionEntry
+): prediction is RetrofittedBuilding {
+  return "retrofit" in prediction;
+}
+
+// The names of the retrofit values in the building properties: `init_` is the value before and `pred_` the predicted
+// value after the retrofit.
+export type RetrofitValuePrefix = "init" | "pred";
+export type RetrofitValueName =
+  `${RetrofitValuePrefix}_${RetrofitValue | RetrofitValueExtra}`;
+
 export interface RetrofitResult {
   name: string;
   // A value is `null` when no selected building has data for it.

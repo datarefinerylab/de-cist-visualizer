@@ -15,7 +15,7 @@ import path from "node:path";
 //   new URL("C:/Users/shaad/Repositories/vue3-charts", import.meta.url)
 // );
 
-export default defineConfig(ctx => {
+export default defineConfig(() => {
   // const localLibRoot = path.resolve(ctx.appPaths.appDir, "../vue3-charts");
   // const localLibEntry = path.resolve(localLibRoot, "");
 
@@ -60,13 +60,23 @@ export default defineConfig(ctx => {
 
         // 2. Add path alias to resolve the worker script cleanly
         viteConf.resolve = viteConf.resolve || {};
-        viteConf.resolve.alias = {
-          ...viteConf.resolve.alias,
-          "maplibre-gl-worker": path.resolve(
-            __dirname,
-            "node_modules/maplibre-gl/dist/maplibre-gl-csp-worker.js"
-          )
-        };
+        // Vite accepts the alias either as a record or as an array of entries.
+        const existingAlias = viteConf.resolve.alias ?? {};
+        viteConf.resolve.alias = [
+          ...(Array.isArray(existingAlias)
+            ? existingAlias
+            : Object.entries(existingAlias).map(([find, replacement]) => ({
+                find,
+                replacement
+              }))),
+          {
+            find: "maplibre-gl-worker",
+            replacement: path.resolve(
+              __dirname,
+              "node_modules/maplibre-gl/dist/maplibre-gl-csp-worker.js"
+            )
+          }
+        ];
 
         viteConf.base = "";
       },

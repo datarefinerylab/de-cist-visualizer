@@ -20,6 +20,8 @@
     "dev": "quasar dev",
     "build": "quasar build",
     "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
     "postinstall": "quasar prepare --silent"
   },
   "dependencies": {
@@ -39,14 +41,19 @@
     "vue3-charts": "^2.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@quasar/app-vite": "^3.10.1",
     "@types/node": "^22.19.11",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "@vue/test-utils": "^2.6.0",
     "autoprefixer": "^10.4.27",
+    "jsdom": "^31.3.0",
     "oxfmt": "^0.x",
     "oxlint": "^1.x",
     "oxlint-tsgolint": "^7.0.2001",
     "postcss": "^8.5.8",
     "typescript": "^6.0.0",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.3.3"
   },
   "engines": {

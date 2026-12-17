@@ -10,7 +10,10 @@ export default defineConfig({
     ".quasar/",
     "src-cordova/",
     "src-capacitor/",
-    "src/router/typed-router.d.ts"
+    "src/router/typed-router.d.ts",
+    "public/*.geojson",
+    "public/minimal.json",
+    "src/assets/kralingseveer_buildings.json"
   ],
 
   printWidth: 80,

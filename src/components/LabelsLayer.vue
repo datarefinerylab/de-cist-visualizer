@@ -1,7 +1,7 @@
 <template>
   <g class="layer-labels">
     <text
-      v-for="(p, i) in bars.filter((p, i) => p.props.data[dataKeys[1]] > 0)"
+      v-for="(p, i) in positiveBars"
       :key="i"
       :x="p.x + p.width / 2"
       :y="p.y - 5"
@@ -9,14 +9,14 @@
       font-size="12"
       :fill="labelStyle?.fill"
     >
-      {{ p.props.data[dataKeys[1]]?.toLocaleString().split(".")[0] }}
+      {{ valueOf(p)?.toLocaleString().split(".")[0] }}
     </text>
   </g>
 </template>
 
 <script lang="ts">
-import { defineComponent } from "vue";
-import { useBars, useChart } from "vue3-charts";
+import { computed, defineComponent } from "vue";
+import { useBars, type Rectangle } from "vue3-charts";
 
 export default defineComponent({
   name: "Labels",
@@ -32,7 +32,13 @@ export default defineComponent({
   },
   setup(props) {
     const { bars } = useBars(props.dataKeys, { gap: 5 });
-    return { bars };
+    // The value that a bar represents, which is the second data key.
+    const valueOf = (bar: Rectangle) => bar.props.data[props.dataKeys[1]];
+    // Only bars with a positive value get a label.
+    const positiveBars = computed(() =>
+      bars.value.filter(bar => Number(valueOf(bar)) > 0)
+    );
+    return { positiveBars, valueOf };
   }
 });
 </script>

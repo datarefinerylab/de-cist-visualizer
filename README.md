@@ -1,5 +1,7 @@
 # DE-CIST Visualizer
 
+[![CI](https://github.com/datarefinerylab/de-cist-visualizer/actions/workflows/ci.yml/badge.svg)](https://github.com/datarefinerylab/de-cist-visualizer/actions/workflows/ci.yml)
+
 A [Quasar](https://quasar.dev/) project.
 
 ## Quick Start
@@ -23,9 +25,22 @@ The social data and the neighbourhood boundaries are located in the `public` fol
 
 Configuring the app is done through the code, in `pages/IndexPage.vue`.
 
-There is a `CONFIGURATION` heading there, which has all the configurable properties, such as the available retrofit presets, social features to visualize.
+There is a `CONFIGURATION` heading there, which has all the configurable properties, such as the social features to visualize. The available retrofit presets and their costs are in `models/retrofitOptions.ts` and `utils/cost.ts`.
 
 In addition, the interfaces and types in `models/retrofit.ts` can be extended to accommodate more output types or retrofit types for instance.
+
+## Tests
+
+```bash
+yarn lint:check   # formatting (oxfmt) and linting (oxlint)
+yarn typecheck    # vue-tsc
+yarn test         # unit and component tests (Vitest), no backend needed
+yarn test:e2e     # end-to-end smoke test (Playwright), no backend needed
+```
+
+The unit tests live next to the code they test (`*.test.ts`). The end-to-end test is in `e2e/`: it builds the app, serves it on port 9111 and mocks the backend and the map tiles with Playwright request routing, so it does not need the backend, EnergyPlus or an internet connection. The first time, install the browser with `yarn playwright install chromium`.
+
+All of the above (plus `yarn build`) run in GitHub Actions on every pull request and on every push to `master`, see `.github/workflows/ci.yml`. To block merging on failures, make the `Lint, typecheck, test and build` and `End-to-end smoke test` checks required in the branch protection of `master`.
 
 ## Deployment
 
